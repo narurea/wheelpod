@@ -31,8 +31,8 @@ notes="docs/releases/$version.md"
 downloads="https://github.com/$repo/releases/download/v$version/"
 
 [[ -f "$notes" ]] || fail "変更点を書いた $notes がない"
-[[ -z "$(git status --porcelain)" ]] || fail "コミットしていない変更がある"
 if [[ "${1:-}" != --dry-run ]]; then
+    [[ -z "$(git status --porcelain)" ]] || fail "コミットしていない変更がある"
     command -v gh >/dev/null || fail "gh が入っていない"
     if gh release view "v$version" --repo "$repo" >/dev/null 2>&1; then
         fail "$version は公開済み。Config/Version.xcconfig の番号を上げる"

@@ -50,6 +50,8 @@ security import "$backup/certificate.p12" -k "$HOME/Library/Keychains/login.keyc
 
 "$sparkle/generate_keys" --account "$account"
 "$sparkle/generate_keys" --account "$account" -x "$backup/sparkle-private-key.txt"
+public_key="$("$sparkle/generate_keys" --account "$account" -p)"
+plutil -replace SUPublicEDKey -string "$public_key" Config/Info.plist
 
-echo "上の SUPublicEDKey を Config/Info.plist に入れてください。"
+echo "SUPublicEDKey は Config/Info.plist に書き込みました。"
 echo "バックアップ: $backup"
