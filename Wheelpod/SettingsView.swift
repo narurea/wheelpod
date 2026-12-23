@@ -1,10 +1,27 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
-    @Bindable var updater: AppUpdater
+    let app: AppModel
+
+    @State private var isChoosingFolder = false
 
     var body: some View {
+        @Bindable var updater = app.updater
         Form {
+            Section("ライブラリ") {
+                LabeledContent {
+                    Button("変更…") { isChoosingFolder = true }
+                } label: {
+                    Text("Mac の保存先")
+                    Text((app.library.folder.path as NSString).abbreviatingWithTildeInPath)
+                    Text("変更しても、いまの中身は移動しません。")
+                }
+                .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
+                    if let folder = try? result.get() { app.library.changeFolder(to: folder) }
+                }
+            }
+
             Section("アップデート") {
                 LabeledContent {
                     Button("アップデートを確認") {

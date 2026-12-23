@@ -6,6 +6,8 @@
 	<array>
 		<string>ja</string>
 	</array>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Rockbox を入れた iPod を見つけて、曲をコピーしたり整理したりするために使います。</string>
 	<key>SUAllowsAutomaticUpdates</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>

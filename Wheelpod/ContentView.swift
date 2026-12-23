@@ -1,51 +1,93 @@
 import SwiftUI
 
-nonisolated enum SidebarItem: CaseIterable, Identifiable {
-    case device
+nonisolated enum SidebarItem: Hashable {
+    case device(URL)
+    case noDevice
     case library
     case playlists
     case downloads
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .device: "デバイス"
-        case .library: "ライブラリ"
-        case .playlists: "プレイリスト"
-        case .downloads: "ダウンロード"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .device: "ipod"
-        case .library: "music.note"
-        case .playlists: "music.note.list"
-        case .downloads: "arrow.down.circle"
-        }
-    }
 }
 
 struct ContentView: View {
-    @State private var selection: SidebarItem? = .device
+    let app: AppModel
+
+    @State private var selection: SidebarItem? = .library
 
     var body: some View {
         NavigationSplitView {
-            List(SidebarItem.allCases, selection: $selection) { item in
-                Label(item.title, systemImage: item.symbolName)
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+            sidebar
+                .navigationSplitViewColumnWidth(min: 180, ideal: 210)
         } detail: {
-            if let selection {
-                // TODO: 仕様書の Phase 1 に沿って、それぞれの画面に置き換える
-                ContentUnavailableView(
-                    selection.title,
-                    systemImage: selection.symbolName,
-                    description: Text("この画面はこれから作ります。")
-                )
-                .navigationTitle(selection.title)
+            detail
+                .safeAreaInset(edge: .bottom, spacing: 0) { WorkStatusBar(work: app.work) }
+        }
+        .onChange(of: app.devices.devices.map(\.id)) { _, connected in
+            switch selection {
+            case .noDevice:
+                if let first = connected.first { selection = .device(first) }
+            case .device(let id) where !connected.contains(id):
+                selection = .noDevice
+            default:
+                break
             }
         }
+    }
+
+    private var sidebar: some View {
+        List(selection: $selection) {
+            Section("iPod") {
+                ForEach(app.devices.devices) { device in
+                    Label(device.info.name, systemImage: "ipod")
+                        .badge(device.info.rockbox == nil ? Text(Image(systemName: "lock")) : nil)
+                        .dropDestination(for: URL.self) { urls, _ in app.receive(urls, in: device.browser) }
+                        .tag(SidebarItem.device(device.id))
+                }
+                if app.devices.devices.isEmpty {
+                    Label("つながっていません", systemImage: "ipod")
+                        .foregroundStyle(.secondary)
+                        .tag(SidebarItem.noDevice)
+                }
+            }
+            Section("Mac") {
+                Label("ライブラリ", systemImage: "music.note")
+                    .dropDestination(for: URL.self) { urls, _ in app.receive(urls, in: app.library.browser) }
+                    .tag(SidebarItem.library)
+                Label("プレイリスト", systemImage: "music.note.list")
+                    .tag(SidebarItem.playlists)
+                Label("ダウンロード", systemImage: "arrow.down.circle")
+                    .tag(SidebarItem.downloads)
+            }
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch selection {
+        case .device(let id):
+            if let device = app.devices.devices.first(where: { $0.id == id }) {
+                DeviceView(device: device, app: app)
+                    .id(id)
+            }
+        case .library:
+            FileBrowserView(browser: app.library.browser, copyTargets: app.copyTargets(from: app.library.browser))
+                .id(app.library.folder)
+                .navigationTitle("ライブラリ")
+        case .playlists:
+            unfinished("プレイリスト", symbolName: "music.note.list")
+        case .downloads:
+            unfinished("ダウンロード", symbolName: "arrow.down.circle")
+        case .noDevice, nil:
+            ContentUnavailableView(
+                "iPod がつながっていません",
+                systemImage: "ipod",
+                description: Text("Rockbox を入れた iPod を USB でつなぐと、ここに中身が出ます。")
+            )
+            .navigationTitle("iPod")
+        }
+    }
+
+    // TODO: 仕様書の Phase に沿って、それぞれの画面に置き換える
+    private func unfinished(_ title: String, symbolName: String) -> some View {
+        ContentUnavailableView(title, systemImage: symbolName, description: Text("この画面はこれから作ります。"))
+            .navigationTitle(title)
     }
 }

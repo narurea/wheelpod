@@ -1,0 +1,121 @@
+import Foundation
+
+/// コピー元と、コピー先のフォルダの組。
+nonisolated struct CopySource: Hashable, Sendable {
+    let url: URL
+    let folder: URL
+
+    /// `place` と同じ階層になるように、`destination` へコピーする組を作る。
+    static func mirroring(_ urls: [URL], from place: Place, to destination: Place) -> [CopySource] {
+        urls.compactMap { url in
+            guard let components = place.components(of: url) else { return nil }
+            let folder = components.dropLast().reduce(destination.root) { folder, name in
+                folder.appending(component: PortableName.make(from: name))
+            }
+            return CopySource(url: url, folder: folder)
+        }
+    }
+}
+
+/// 何をどこへコピーするかを、書き込む前に調べた結果。
+nonisolated struct CopyPlan: Sendable {
+    struct File: Sendable {
+        let item: FileItem
+        let destination: URL
+        /// 置き換えるファイルの大きさ。新しくコピーするときは `nil`。
+        var replacedSize: Int64?
+    }
+
+    /// FAT32 に置けるファイルの大きさ。
+    private static let maxFAT32FileSize: Int64 = 4_294_967_295
+
+    let destination: Place
+    /// 新しく作るフォルダ。
+    private(set) var folders: [URL] = []
+    /// コピー先にまだないファイル。
+    private(set) var newFiles: [File] = []
+    /// コピー先に、同じ名前で中身の違うファイルがあるもの。
+    private(set) var conflicts: [File] = []
+    /// コピー先に、同じファイルがすでにある数。
+    private(set) var unchangedCount = 0
+    private(set) var problems: [FileProblem] = []
+
+    private var usedPaths: Set<String> = []
+
+    /// 途中でタスクが取り消されたら、エラーを投げる。
+    init(copying sources: [CopySource], to destination: Place) throws {
+        self.destination = destination
+        for source in sources {
+            if let item = FileItem(url: source.url) {
+                try add(item, to: source.folder)
+            } else {
+                problems.append(FileProblem(name: source.url.lastPathComponent, reason: "見つかりません。"))
+            }
+        }
+    }
+
+    private mutating func add(_ item: FileItem, to folder: URL) throws {
+        try Task.checkCancellation()
+        let target = folder.appending(component: PortableName.make(from: item.name))
+        guard destination.canOpen(target) else {
+            problems.append(FileProblem(name: item.name, reason: Place.tooLongMessage))
+            return
+        }
+        if item.isFolder {
+            try addFolder(item, at: target)
+        } else {
+            addFile(item, at: target)
+        }
+    }
+
+    private mutating func addFolder(_ item: FileItem, at target: URL) throws {
+        guard !target.path.hasPrefix(item.url.path + "/") else {
+            problems.append(FileProblem(name: item.name, reason: "コピー先が、このフォルダの中にあります。"))
+            return
+        }
+        if let existing = FileItem(url: target) {
+            guard existing.isFolder else {
+                problems.append(FileProblem(name: item.name, reason: "コピー先に、同じ名前のファイルがあります。"))
+                return
+            }
+        } else {
+            folders.append(target)
+        }
+
+        let children: [FileItem]
+        do {
+            children = try FileItem.contents(of: item.url)
+        } catch {
+            problems.append(FileProblem(name: item.name, error: error))
+            return
+        }
+        for child in children {
+            try add(child, to: target)
+        }
+    }
+
+    private mutating func addFile(_ item: FileItem, at target: URL) {
+        // 使えない記号を直した結果、2つのファイルが同じ名前になることがある
+        guard usedPaths.insert(target.path.lowercased()).inserted else {
+            problems.append(FileProblem(name: item.name, reason: "同じ名前になるファイルが、ほかにもあります。"))
+            return
+        }
+        guard destination.kind == .library || item.size <= Self.maxFAT32FileSize else {
+            problems.append(FileProblem(name: item.name, reason: "4 GB 以上のファイルは、iPod に入れられません。"))
+            return
+        }
+
+        guard let existing = FileItem(url: target) else {
+            newFiles.append(File(item: item, destination: target))
+            return
+        }
+        if existing.isFolder {
+            problems.append(FileProblem(name: item.name, reason: "コピー先に、同じ名前のフォルダがあります。"))
+        } else if existing.size == item.size, abs(existing.modified.timeIntervalSince(item.modified)) <= 2 {
+            // FAT32 の時刻は2秒単位なので、そのぶんのずれは同じとみなす
+            unchangedCount += 1
+        } else {
+            conflicts.append(File(item: item, destination: target, replacedSize: existing.size))
+        }
+    }
+}

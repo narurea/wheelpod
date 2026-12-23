@@ -1,0 +1,75 @@
+import SwiftUI
+
+/// つないだ iPod の画面。
+struct DeviceView: View {
+    let device: ConnectedDevice
+    let app: AppModel
+
+    var body: some View {
+        Group {
+            if let rockbox = device.info.rockbox {
+                VStack(spacing: 0) {
+                    DeviceHeader(device: device.info, rockbox: rockbox)
+                    Divider()
+                    FileBrowserView(browser: device.browser, copyTargets: app.copyTargets(from: device.browser))
+                }
+            } else {
+                accessMessage
+            }
+        }
+        .toolbar {
+            ToolbarItem {
+                Button("取り出す", systemImage: "eject") { Task { await app.devices.eject(device) } }
+                    .help(app.work.isBusy ? "コピーや削除が終わると取り出せます" : "取り出す")
+                    .disabled(app.work.isBusy || device.isEjecting)
+            }
+        }
+        .navigationTitle(device.info.name)
+    }
+
+    private var accessMessage: some View {
+        ContentUnavailableView {
+            Label("「\(device.info.name)」を開けません", systemImage: "lock")
+        } description: {
+            Text("システム設定の「プライバシーとセキュリティ」→「ファイルとフォルダ」で、Wheelpod の「リムーバブルボリューム」をオンにしてください。")
+        } actions: {
+            Button("システム設定を開く") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!)
+            }
+            Button("もう一度読み込む") { app.devices.refresh() }
+        }
+    }
+}
+
+private struct DeviceHeader: View {
+    let device: Device
+    let rockbox: Rockbox
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: "ipod")
+                .font(.system(size: 36, weight: .light))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rockbox.modelName)
+                    .font(.headline)
+                Text("Rockbox \(rockbox.version ?? "（バージョン不明）")")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 4) {
+                ProgressView(value: Double(device.capacity - device.available), total: Double(max(device.capacity, 1)))
+                    .frame(width: 200)
+                Text("空き \(size(device.available)) / 全体 \(size(device.capacity))")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private func size(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .file))
+    }
+}

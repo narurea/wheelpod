@@ -11,14 +11,40 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		3B7E0C1D52A84F6E9D10C2A1 /* WheelpodTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WheelpodTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1F4F50FD869965008B8137E0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		297F546F6252CB3AA4B21CC0 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		5869C38A5B23DBD214D14C50 /* Wheelpod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wheelpod.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5C2F9A7E41B04D8A8E63F0B2 /* Exceptions for "Wheelpod" folder in "WheelpodTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Device/Device.swift,
+				Files/CopyPlan.swift,
+				Files/CopyRun.swift,
+				Files/FileItem.swift,
+				Files/FileOperations.swift,
+				Files/FileProblem.swift,
+				Files/Place.swift,
+				Files/PortableName.swift,
+			);
+			target = 6D80B3C2A95E47F1B7D4E8C3 /* WheelpodTests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		7E91C4D3B06F4A25A8F5D9E4 /* WheelpodTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WheelpodTests;
+			sourceTree = "<group>";
+		};
 		8F1A1F4D8FBD41B6A667BCA3 /* Wheelpod */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C2F9A7E41B04D8A8E63F0B2 /* Exceptions for "Wheelpod" folder in "WheelpodTests" target */,
+			);
 			path = Wheelpod;
 			sourceTree = "<group>";
 		};
@@ -30,6 +56,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				816393DA510E9E98AF777BF2 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8FA2D5E4C1704B36B906EAF5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -49,6 +82,7 @@
 			isa = PBXGroup;
 			children = (
 				5869C38A5B23DBD214D14C50 /* Wheelpod.app */,
+				3B7E0C1D52A84F6E9D10C2A1 /* WheelpodTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -57,6 +91,7 @@
 			isa = PBXGroup;
 			children = (
 				8F1A1F4D8FBD41B6A667BCA3 /* Wheelpod */,
+				7E91C4D3B06F4A25A8F5D9E4 /* WheelpodTests */,
 				B18D3EA15672B7D8EC1F4063 /* Config */,
 				C392AD547AB6D50E025E68F0 /* Products */,
 			);
@@ -88,6 +123,26 @@
 			productReference = 5869C38A5B23DBD214D14C50 /* Wheelpod.app */;
 			productType = "com.apple.product-type.application";
 		};
+		6D80B3C2A95E47F1B7D4E8C3 /* WheelpodTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C5D6087BF4A37E69EC391D28 /* Build configuration list for PBXNativeTarget "WheelpodTests" */;
+			buildPhases = (
+				90B3E6F5D2815C47CA17FB06 /* Sources */,
+				8FA2D5E4C1704B36B906EAF5 /* Frameworks */,
+				A1C4F706E3926D58DB280C17 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7E91C4D3B06F4A25A8F5D9E4 /* WheelpodTests */,
+			);
+			name = WheelpodTests;
+			productName = WheelpodTests;
+			productReference = 3B7E0C1D52A84F6E9D10C2A1 /* WheelpodTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -98,6 +153,9 @@
 				LastSwiftUpdateCheck = 2730;
 				LastUpgradeCheck = 2730;
 				TargetAttributes = {
+					6D80B3C2A95E47F1B7D4E8C3 = {
+						CreatedOnToolsVersion = 27.3;
+					};
 					A9CD3E333E808B9487E45481 = {
 						CreatedOnToolsVersion = 27.3;
 					};
@@ -121,6 +179,7 @@
 			projectRoot = "";
 			targets = (
 				A9CD3E333E808B9487E45481 /* Wheelpod */,
+				6D80B3C2A95E47F1B7D4E8C3 /* WheelpodTests */,
 			);
 		};
 /* End PBXProject section */
@@ -133,10 +192,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1C4F706E3926D58DB280C17 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		C035CD69A6F304E43E95C032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		90B3E6F5D2815C47CA17FB06 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -225,6 +298,28 @@
 			};
 			name = Release;
 		};
+		D3E4F5A6B7C81920A3B4C5D6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.narurea.wheelpod.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		E4F5A6B7C8D92031B4C5D6E7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.narurea.wheelpod.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -242,6 +337,15 @@
 			buildConfigurations = (
 				E2A6C90B54D7318F0C6B9E27 /* Debug */,
 				F7135D8E2B904AC6A1E07C58 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C5D6087BF4A37E69EC391D28 /* Build configuration list for PBXNativeTarget "WheelpodTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D3E4F5A6B7C81920A3B4C5D6 /* Debug */,
+				E4F5A6B7C8D92031B4C5D6E7 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
