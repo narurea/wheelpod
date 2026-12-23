@@ -12,6 +12,8 @@
 	<false/>
 	<key>SUFeedURL</key>
 	<string>https://github.com/narurea/wheelpod/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>CkRWjFyPfCL+iOLThx3Vn1MjW+MGMjllKk1DG5s3cmw=</string>
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
 </dict>
