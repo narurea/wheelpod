@@ -1,0 +1,267 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		816393DA510E9E98AF777BF2 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 2F0145D174A6EB7644759AC2 /* Sparkle */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1F4F50FD869965008B8137E0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		297F546F6252CB3AA4B21CC0 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+		5869C38A5B23DBD214D14C50 /* Wheelpod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wheelpod.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		8F1A1F4D8FBD41B6A667BCA3 /* Wheelpod */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Wheelpod;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6AE00D64B1C1430F3B4B78CF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				816393DA510E9E98AF777BF2 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B18D3EA15672B7D8EC1F4063 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				1F4F50FD869965008B8137E0 /* Info.plist */,
+				297F546F6252CB3AA4B21CC0 /* Version.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		C392AD547AB6D50E025E68F0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5869C38A5B23DBD214D14C50 /* Wheelpod.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		CE3D784A8D8BE64095BF936E = {
+			isa = PBXGroup;
+			children = (
+				8F1A1F4D8FBD41B6A667BCA3 /* Wheelpod */,
+				B18D3EA15672B7D8EC1F4063 /* Config */,
+				C392AD547AB6D50E025E68F0 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A9CD3E333E808B9487E45481 /* Wheelpod */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9AB7414548A407E5E4372B44 /* Build configuration list for PBXNativeTarget "Wheelpod" */;
+			buildPhases = (
+				C035CD69A6F304E43E95C032 /* Sources */,
+				6AE00D64B1C1430F3B4B78CF /* Frameworks */,
+				1613528515EAC3C87A55C80B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				8F1A1F4D8FBD41B6A667BCA3 /* Wheelpod */,
+			);
+			name = Wheelpod;
+			packageProductDependencies = (
+				2F0145D174A6EB7644759AC2 /* Sparkle */,
+			);
+			productName = Wheelpod;
+			productReference = 5869C38A5B23DBD214D14C50 /* Wheelpod.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7DBEDC662473AA30F47AB562 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2730;
+				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					A9CD3E333E808B9487E45481 = {
+						CreatedOnToolsVersion = 27.3;
+					};
+				};
+			};
+			buildConfigurationList = 4EB26B390FD9A1621108B3BF /* Build configuration list for PBXProject "Wheelpod" */;
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ja,
+				Base,
+			);
+			mainGroup = CE3D784A8D8BE64095BF936E;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				00517F3C801EA6F9CB6F79B1 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C392AD547AB6D50E025E68F0 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A9CD3E333E808B9487E45481 /* Wheelpod */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1613528515EAC3C87A55C80B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C035CD69A6F304E43E95C032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		715CE0FE0034FCC2F12D8064 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 297F546F6252CB3AA4B21CC0 /* Version.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		4D0B7A7E19C35F6288E1D9A4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 297F546F6252CB3AA4B21CC0 /* Version.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		E2A6C90B54D7318F0C6B9E27 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.narurea.wheelpod;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		F7135D8E2B904AC6A1E07C58 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.narurea.wheelpod;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4EB26B390FD9A1621108B3BF /* Build configuration list for PBXProject "Wheelpod" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				715CE0FE0034FCC2F12D8064 /* Debug */,
+				4D0B7A7E19C35F6288E1D9A4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9AB7414548A407E5E4372B44 /* Build configuration list for PBXNativeTarget "Wheelpod" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E2A6C90B54D7318F0C6B9E27 /* Debug */,
+				F7135D8E2B904AC6A1E07C58 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		00517F3C801EA6F9CB6F79B1 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2F0145D174A6EB7644759AC2 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 00517F3C801EA6F9CB6F79B1 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 7DBEDC662473AA30F47AB562 /* Project object */;
+}
