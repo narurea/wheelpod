@@ -19,7 +19,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210)
         } detail: {
             detail
-                .safeAreaInset(edge: .bottom, spacing: 0) { WorkStatusBar(work: app.work) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { WorkStatusBar(queues: app.queues) }
         }
         .onChange(of: app.devices.devices.map(\.id)) { _, connected in
             switch selection {
@@ -55,6 +55,10 @@ struct ContentView: View {
                 Label("プレイリスト", systemImage: "music.note.list")
                     .tag(SidebarItem.playlists)
                 Label("ダウンロード", systemImage: "arrow.down.circle")
+                    .dropDestination(for: URL.self) { links, _ in
+                        app.downloads.add(links)
+                        selection = .downloads
+                    }
                     .tag(SidebarItem.downloads)
             }
         }
@@ -74,7 +78,7 @@ struct ContentView: View {
         case .playlists:
             unfinished("プレイリスト", symbolName: "music.note.list")
         case .downloads:
-            unfinished("ダウンロード", symbolName: "arrow.down.circle")
+            DownloadsView(downloads: app.downloads, copyTargets: app.copyTargets(from: app.library.browser))
         case .noDevice, nil:
             ContentUnavailableView(
                 "iPod がつながっていません",

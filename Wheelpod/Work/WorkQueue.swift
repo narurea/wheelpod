@@ -23,9 +23,9 @@ struct WorkReport: Identifiable {
     var isWarning = false
 }
 
-/// コピーや削除を、頼まれた順に1つずつ行う。
+/// 時間のかかる作業を、頼まれた順に1つずつ行う。
 @Observable
-final class WorkQueue {
+final class WorkQueue: Identifiable {
     /// いま行っている作業。
     private(set) var current: Work?
     private(set) var reports: [WorkReport] = []
@@ -55,9 +55,7 @@ final class WorkQueue {
             let report = await run(work)
             ProcessInfo.processInfo.endActivity(activity)
             current = nil
-            // 注意が必要な結果は残し、うまくいった結果は次の結果で置き換える
-            reports.removeAll { !$0.isWarning }
-            if let report { reports.append(report) }
+            if let report { show(report) }
             startNext()
             if !isBusy {
                 let actions = idleActions
@@ -80,6 +78,12 @@ final class WorkQueue {
 
     func whenIdle(_ action: @escaping () -> Void) {
         idleActions.append(action)
+    }
+
+    func show(_ report: WorkReport) {
+        // 注意が必要な結果は残し、うまくいった結果は次の結果で置き換える
+        reports.removeAll { !$0.isWarning }
+        reports.append(report)
     }
 
     func dismiss(_ report: WorkReport) {

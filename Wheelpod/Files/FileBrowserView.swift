@@ -8,6 +8,31 @@ struct CopyTarget: Identifiable {
     var id: URL { browser.place.root }
 }
 
+/// 選んだものを、iPod か Mac の同じ場所にコピーするボタン。
+struct CopyButton: View {
+    let targets: [CopyTarget]
+    let isDisabled: Bool
+    let copy: (FileBrowser) -> Void
+
+    var body: some View {
+        if targets.count > 1 {
+            Menu("コピー", systemImage: "square.and.arrow.down.on.square") {
+                ForEach(targets) { target in
+                    Button(target.title) { copy(target.browser) }
+                }
+            }
+            .disabled(isDisabled)
+        } else {
+            Button(targets.first?.title ?? "iPod にコピー", systemImage: "square.and.arrow.down.on.square") {
+                if let target = targets.first { copy(target.browser) }
+            }
+            .labelStyle(.titleAndIcon)
+            .help(targets.isEmpty ? "iPod をつなぐと使えます" : "選んだものを、同じ場所にコピー")
+            .disabled(targets.isEmpty || isDisabled)
+        }
+    }
+}
+
 /// iPod とライブラリで共通の、ファイルの画面。
 struct FileBrowserView: View {
     let browser: FileBrowser
@@ -25,13 +50,23 @@ struct FileBrowserView: View {
                         .disabled(browser.selection.isEmpty)
                 }
                 ToolbarSpacer(.fixed)
-                ToolbarItem { copyButton }
+                ToolbarItem {
+                    CopyButton(targets: copyTargets, isDisabled: browser.selection.isEmpty) { target in
+                        target.mirror(browser.selection.map(\.item.url), from: browser.place)
+                    }
+                }
             }
+            .infoPanel { SongInspector(file: selectedFile) }
             .focusedSceneValue(browser)
             .task { await browser.refresh() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 Task { await browser.refresh() }
             }
+    }
+
+    private var selectedFile: FileItem? {
+        guard browser.selection.count == 1, let item = browser.selection.first?.item, !item.isFolder else { return nil }
+        return item
     }
 
     @ViewBuilder private var content: some View {
@@ -62,28 +97,6 @@ struct FileBrowserView: View {
         )
         // 一覧が、ドラッグしたものを受け取れるようにする
         .allowsHitTesting(false)
-    }
-
-    @ViewBuilder private var copyButton: some View {
-        if copyTargets.count > 1 {
-            Menu("コピー", systemImage: "square.and.arrow.down.on.square") {
-                ForEach(copyTargets) { target in
-                    Button(target.title) { copySelection(to: target) }
-                }
-            }
-            .disabled(browser.selection.isEmpty)
-        } else {
-            Button(copyTargets.first?.title ?? "iPod にコピー", systemImage: "square.and.arrow.down.on.square") {
-                if let target = copyTargets.first { copySelection(to: target) }
-            }
-            .labelStyle(.titleAndIcon)
-            .help(copyTargets.isEmpty ? "iPod をつなぐと使えます" : "選んだものを、同じ場所にコピー")
-            .disabled(copyTargets.isEmpty || browser.selection.isEmpty)
-        }
-    }
-
-    private func copySelection(to target: CopyTarget) {
-        target.browser.mirror(browser.selection.map(\.item.url), from: browser.place)
     }
 }
 

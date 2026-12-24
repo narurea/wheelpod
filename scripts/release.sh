@@ -39,6 +39,8 @@ if [[ "${1:-}" != --dry-run ]]; then
     fi
 fi
 
+scripts/fetch-tools.sh
+
 rm -rf "$archive"
 xcodebuild archive -quiet \
     -project Wheelpod.xcodeproj -scheme Wheelpod \

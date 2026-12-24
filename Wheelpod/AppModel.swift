@@ -5,16 +5,22 @@ import Observation
 @Observable
 final class AppModel {
     let work: WorkQueue
-    let updater: AppUpdater
     let library: Library
     let devices: DeviceMonitor
+    let downloads: DownloadList
+    let updater: AppUpdater
+    let downloaderUpdater = DownloaderUpdater()
 
     init() {
         work = WorkQueue()
-        updater = AppUpdater(work: work)
-        library = Library(work: work)
+        library = Library(folder: Library.savedFolder, work: work)
         devices = DeviceMonitor(work: work)
+        downloads = DownloadList(library: library)
+        updater = AppUpdater(waitingFor: [work, downloads.queue])
     }
+
+    /// 終わるのに時間のかかる作業。
+    var queues: [WorkQueue] { [work, downloads.queue] }
 
     /// `browser` で選んだもののコピー先。
     func copyTargets(from browser: FileBrowser) -> [CopyTarget] {

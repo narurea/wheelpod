@@ -12,13 +12,17 @@ nonisolated enum PortableName {
         ":": "／",
     ]
 
-    static func make(from name: String) -> String {
+    /// - Parameter maxLength: UTF-8 のバイト数の上限。超える分は、後ろを削る。
+    static func make(from name: String, maxLength: Int = .max) -> String {
         var scalars = String.UnicodeScalarView()
         for scalar in name.precomposedStringWithCanonicalMapping.unicodeScalars {
             guard scalar.value >= 0x20, scalar.value != 0x7F else { continue }
             scalars.append(replacements[scalar] ?? scalar)
         }
         var result = String(scalars)
+        while result.utf8.count > maxLength {
+            result.removeLast()
+        }
         // Rockbox は、末尾が「.」か空白の名前を正しく扱えない
         while result.hasSuffix(".") || result.hasSuffix(" ") {
             result.removeLast()

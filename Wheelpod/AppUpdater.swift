@@ -17,8 +17,9 @@ final class AppUpdater {
     private let controller: SPUStandardUpdaterController
     @ObservationIgnored private var canCheckObservation: AnyCancellable?
 
-    init(work: WorkQueue) {
-        relaunchGate = RelaunchGate(work: work)
+    /// - Parameter queues: 終わるまで、入れ替えと再起動を待つ作業。
+    init(waitingFor queues: [WorkQueue]) {
+        relaunchGate = RelaunchGate(queues: queues)
         controller = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: relaunchGate,
@@ -47,20 +48,28 @@ final class AppUpdater {
     }
 }
 
-/// コピーなどの作業が終わるまで、アプリの入れ替えと再起動を待たせる。
+/// コピーやダウンロードが終わるまで、アプリの入れ替えと再起動を待たせる。
 private final class RelaunchGate: NSObject, SPUUpdaterDelegate {
-    private let work: WorkQueue
+    private let queues: [WorkQueue]
 
-    init(work: WorkQueue) {
-        self.work = work
+    init(queues: [WorkQueue]) {
+        self.queues = queues
     }
 
     func updater(
         _ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
         untilInvokingBlock installHandler: @escaping () -> Void
     ) -> Bool {
-        guard work.isBusy else { return false }
-        work.whenIdle(installHandler)
+        guard queues.contains(where: \.isBusy) else { return false }
+        whenAllIdle(installHandler)
         return true
+    }
+
+    private func whenAllIdle(_ action: @escaping () -> Void) {
+        guard let busy = queues.first(where: \.isBusy) else {
+            action()
+            return
+        }
+        busy.whenIdle { [self] in whenAllIdle(action) }
     }
 }

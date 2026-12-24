@@ -2,17 +2,19 @@ import SwiftUI
 
 /// 作業の進み具合と結果。ウインドウの下に出す。
 struct WorkStatusBar: View {
-    let work: WorkQueue
+    let queues: [WorkQueue]
 
     var body: some View {
-        if work.isBusy || !work.reports.isEmpty {
+        if queues.contains(where: { $0.isBusy || !$0.reports.isEmpty }) {
             VStack(spacing: 0) {
                 Divider()
-                ForEach(work.reports) { report in
-                    ReportRow(report: report) { work.dismiss(report) }
-                }
-                if let current = work.current {
-                    ProgressRow(work: current, queue: work)
+                ForEach(queues) { queue in
+                    ForEach(queue.reports) { report in
+                        ReportRow(report: report) { queue.dismiss(report) }
+                    }
+                    if let current = queue.current {
+                        ProgressRow(work: current, queue: queue)
+                    }
                 }
             }
             .background(.bar)

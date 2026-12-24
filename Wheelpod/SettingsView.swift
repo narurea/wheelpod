@@ -37,6 +37,15 @@ struct SettingsView: View {
                     Text("自動で確認する")
                     Text("1日に1回、新しい版があるかを確認します。")
                 }
+
+                LabeledContent {
+                    Button("更新", action: app.downloaderUpdater.update)
+                        .disabled(app.downloaderUpdater.isBusy)
+                } label: {
+                    Text("yt-dlp")
+                    Text(app.downloaderUpdater.message)
+                    Text("リンクから曲を取り込む部品です。取り込めなくなったら、更新してください。")
+                }
             }
         }
         .formStyle(.grouped)

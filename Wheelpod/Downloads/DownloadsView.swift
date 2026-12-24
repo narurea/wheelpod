@@ -1,0 +1,228 @@
+import SwiftUI
+
+/// リンクから曲を取り込む画面。
+struct DownloadsView: View {
+    @Bindable var downloads: DownloadList
+    let copyTargets: [CopyTarget]
+
+    @State private var linkText = ""
+    @FocusState private var isLinkFocused: Bool
+
+    private var selectedItems: [DownloadItem] { items(downloads.selection) }
+
+    private var readyItems: [DownloadItem] {
+        downloads.items.filter { if case .ready = $0.state { true } else { false } }
+    }
+
+    private var finishedItems: [DownloadItem] {
+        downloads.items.filter { $0.finished != nil }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            linkField
+            Divider()
+            list
+            Divider()
+            actionBar
+        }
+        .dropDestination(for: URL.self) { links, _ in downloads.add(links) }
+        .toolbar {
+            ToolbarItem {
+                CopyButton(targets: copyTargets, isDisabled: !selectedItems.contains { $0.finished != nil }) { browser in
+                    downloads.copy(selectedItems, to: browser)
+                }
+            }
+        }
+        .infoPanel {
+            TagEditor(items: selectedItems, format: downloads.format)
+                // 選び直したときに、入力の途中の文字が次の曲に入らないようにする
+                .id(downloads.selection)
+        }
+        .navigationTitle("ダウンロード")
+    }
+
+    // MARK: - 上のリンクの欄
+
+    private var linkField: some View {
+        HStack {
+            TextField("YouTube などのリンクを貼り付け", text: $linkText)
+                .textFieldStyle(.roundedBorder)
+                .focused($isLinkFocused)
+                .onSubmit(addLinks)
+            Button("追加", action: addLinks)
+                .disabled(DownloadList.links(in: linkText).isEmpty)
+        }
+        .padding(12)
+        .defaultFocus($isLinkFocused, true)
+    }
+
+    private func addLinks() {
+        let links = DownloadList.links(in: linkText)
+        guard !links.isEmpty else { return }
+        downloads.add(links)
+        linkText = ""
+    }
+
+    // MARK: - 曲の一覧
+
+    private var list: some View {
+        ScrollViewReader { scroll in
+            List(selection: $downloads.selection) {
+                ForEach(downloads.items) { item in
+                    DownloadRow(item: item) { downloads.start([item]) }
+                }
+                ForEach(downloads.lookups) { lookup in
+                    LookupRow(lookup: lookup) { downloads.cancel(lookup) }
+                        .selectionDisabled()
+                }
+            }
+            .contextMenu(forSelectionType: DownloadItem.ID.self) { ids in menu(for: items(ids)) }
+            .onDeleteCommand { downloads.remove(selectedItems) }
+            .onChange(of: downloads.lookups.last?.id) { _, id in
+                if let id { scroll.scrollTo(id) }
+            }
+        }
+        .overlay {
+            if downloads.items.isEmpty, downloads.lookups.isEmpty {
+                ContentUnavailableView(
+                    "リンクから曲を取り込めます",
+                    systemImage: "arrow.down.circle",
+                    description: Text("YouTube などのリンクを、上の欄に貼り付けてください。\n再生リストのリンクなら、全部の曲をまとめて取り込めます。")
+                )
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func items(_ ids: Set<DownloadItem.ID>) -> [DownloadItem] {
+        downloads.items.filter { ids.contains($0.id) }
+    }
+
+    @ViewBuilder private func menu(for items: [DownloadItem]) -> some View {
+        let finished = items.compactMap(\.finished)
+        if items.contains(where: \.canStart) {
+            Button("ダウンロード") { downloads.start(items) }
+        }
+        if !finished.isEmpty {
+            ForEach(copyTargets) { target in
+                Button(target.title) { downloads.copy(items, to: target.browser) }
+            }
+            Button("Finder に表示") { NSWorkspace.shared.activateFileViewerSelecting(finished.map(\.destination)) }
+        }
+        if !items.isEmpty {
+            Divider()
+            Button("一覧から消す") { downloads.remove(items) }
+        }
+    }
+
+    // MARK: - 下のボタン
+
+    private var actionBar: some View {
+        HStack {
+            Picker("形式", selection: $downloads.format) {
+                ForEach(SongFormat.allCases) { format in
+                    Text(format.name).tag(format)
+                }
+            }
+            .fixedSize()
+            .help("M4A は、YouTube の音声を変換せずに保存します")
+            Spacer()
+            if !finishedItems.isEmpty {
+                Button("済んだ曲を一覧から消す") { downloads.remove(finishedItems) }
+            }
+            Button(readyItems.isEmpty ? "ダウンロード" : "\(readyItems.count) 曲をダウンロード") { downloads.start(readyItems) }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.return)
+                .disabled(readyItems.isEmpty)
+        }
+        .padding(12)
+    }
+}
+
+private struct DownloadRow: View {
+    let item: DownloadItem
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: item.video.thumbnail) { image in
+                ArtworkView(image: image)
+            } placeholder: {
+                ArtworkView(image: nil)
+            }
+            .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.tags.title)
+                Text([item.tags.artist, item.tags.album].filter { !$0.isEmpty }.joined(separator: " — "))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if case .failed(let reason) = item.state {
+                    Text(reason)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .lineLimit(3)
+                }
+            }
+            .lineLimit(1)
+            Spacer()
+            status
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var status: some View {
+        switch item.state {
+        case .ready:
+            if let duration = item.video.duration {
+                Text(Duration.seconds(duration), format: .time(pattern: .minuteSecond))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        case .waiting:
+            Text("待っています")
+                .foregroundStyle(.secondary)
+        case .downloading(let fraction):
+            ProgressView(value: fraction)
+                .progressViewStyle(.circular)
+                .controlSize(.small)
+        case .done:
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .failed:
+            Button("もう一度") { retry() }
+        }
+    }
+}
+
+private struct LookupRow: View {
+    let lookup: LinkLookup
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                if let total = lookup.totalCount {
+                    Text("リンクを調べています… \(lookup.found.count) / \(total) 曲")
+                } else {
+                    Text("リンクを調べています…")
+                }
+                Text(lookup.link.absoluteString)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer()
+            Button("やめる", systemImage: "xmark.circle.fill") { cancel() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("やめる")
+        }
+        .padding(.vertical, 4)
+    }
+}

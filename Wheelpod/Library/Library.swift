@@ -7,13 +7,17 @@ final class Library {
     private static let folderKey = "libraryFolder"
     private static var standardFolder: URL { .musicDirectory.appending(component: "Wheelpod", directoryHint: .isDirectory) }
 
+    /// 設定で選んだ保存先。
+    static var savedFolder: URL {
+        let saved = UserDefaults.standard.string(forKey: folderKey)
+        return saved.map { URL(filePath: $0, directoryHint: .isDirectory) } ?? standardFolder
+    }
+
     private(set) var browser: FileBrowser
     private let work: WorkQueue
 
-    init(work: WorkQueue) {
+    init(folder: URL, work: WorkQueue) {
         self.work = work
-        let saved = UserDefaults.standard.string(forKey: Self.folderKey)
-        let folder = saved.map { URL(filePath: $0, directoryHint: .isDirectory) } ?? Self.standardFolder
         browser = FileBrowser(place: Place(kind: .library, root: folder), work: work)
     }
 

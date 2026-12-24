@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E80B46D13C7F4A95B2D6091C /* Tools in Resources */ = {isa = PBXBuildFile; fileRef = D7A35C0E92F14B68A1C4E8F3 /* Tools */; };
 		816393DA510E9E98AF777BF2 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 2F0145D174A6EB7644759AC2 /* Sparkle */; };
 /* End PBXBuildFile section */
 
@@ -15,6 +16,7 @@
 		1F4F50FD869965008B8137E0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		297F546F6252CB3AA4B21CC0 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		5869C38A5B23DBD214D14C50 /* Wheelpod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wheelpod.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D7A35C0E92F14B68A1C4E8F3 /* Tools */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Tools; path = build/AppTools/Tools; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -22,6 +24,11 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Device/Device.swift,
+				Downloads/DownloadList.swift,
+				Downloads/DownloadProblem.swift,
+				Downloads/LinkReader.swift,
+				Downloads/SongDownload.swift,
+				Downloads/VideoInfo.swift,
 				Files/CopyPlan.swift,
 				Files/CopyRun.swift,
 				Files/FileBrowser.swift,
@@ -33,6 +40,15 @@
 				Files/FileProblem.swift,
 				Files/Place.swift,
 				Files/PortableName.swift,
+				Library/Library.swift,
+				Songs/Artwork.swift,
+				Songs/SongFormat.swift,
+				Songs/SongInfo.swift,
+				Songs/SongInspector.swift,
+				Songs/SongTags.swift,
+				Tools/Toolbox.swift,
+				Tools/ToolRun.swift,
+				Tools/YTDLPRelease.swift,
 				Work/Prompt.swift,
 				Work/WorkQueue.swift,
 			);
@@ -99,6 +115,7 @@
 				8F1A1F4D8FBD41B6A667BCA3 /* Wheelpod */,
 				7E91C4D3B06F4A25A8F5D9E4 /* WheelpodTests */,
 				B18D3EA15672B7D8EC1F4063 /* Config */,
+				D7A35C0E92F14B68A1C4E8F3 /* Tools */,
 				C392AD547AB6D50E025E68F0 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -195,6 +212,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E80B46D13C7F4A95B2D6091C /* Tools in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
