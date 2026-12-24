@@ -78,10 +78,23 @@ final class FileOutlineTests {
         #expect(editor.string == "昼?.mp3")
 
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(window.firstResponder === outline)
         try await wait { self.names.contains("昼？.mp3") }
-        #expect(!controller.isRenaming)
         #expect(exists("Library/Music/Artist/昼？.mp3"))
         #expect(!exists("Library/Music/Artist/01 朝.mp3"))
+    }
+
+    @Test func 作ったフォルダに_すぐ名前を付けられる() async throws {
+        try await open("Music")
+        library.createFolder(in: try node("Music"))
+        try await wait { self.controller.isRenaming }
+        let editor = try #require(window.firstResponder as? NSTextView)
+        #expect(editor.selectedRange() == NSRange(location: 0, length: (editor.string as NSString).length))
+        editor.insertText("Album", replacementRange: editor.selectedRange())
+
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try await wait { self.names == ["Music", "Album", "Artist", "Other"] }
+        #expect(exists("Library/Music/Album"))
     }
 
     @Test func 名前の入力は_Escで取り消せる() async throws {
@@ -136,7 +149,8 @@ final class FileOutlineTests {
 
     /// 画面に出ている名前。上から順に並ぶ。
     private var names: [String] {
-        (0..<outline.numberOfRows).compactMap { row in
+        outline.layoutSubtreeIfNeeded()
+        return (0..<outline.numberOfRows).compactMap { row in
             (outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView)?.textField?.stringValue
         }
     }

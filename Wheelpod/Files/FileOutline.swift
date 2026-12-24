@@ -118,6 +118,8 @@ final class FileOutlineController: NSObject {
         guard row >= 0 else { return }
         outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         outlineView.scrollRowToVisible(row)
+        // 作ったばかりのフォルダの行は、まだ画面に並んでいないことがあり、そのままでは入力を始められない
+        outlineView.layoutSubtreeIfNeeded()
         outlineView.editColumn(0, row: row, with: nil, select: true)
         if !node.item.isFolder {
             // 拡張子は残すことが多いので、選ばない
@@ -241,11 +243,20 @@ extension FileOutlineController {
 
 extension FileOutlineController: NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard selector == #selector(NSResponder.cancelOperation(_:)), let node = node(showing: control) else { return false }
-        control.abortEditing()
-        outlineView.window?.makeFirstResponder(outlineView)
-        browser.rename(node, to: node.item.name)
-        return true
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            // 入力欄が選ばれたままだと、入力中とみなして、一覧の読み込みが止まったままになる
+            outlineView.window?.makeFirstResponder(outlineView)
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            guard let node = node(showing: control) else { return false }
+            control.abortEditing()
+            outlineView.window?.makeFirstResponder(outlineView)
+            browser.rename(node, to: node.item.name)
+            return true
+        default:
+            return false
+        }
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
