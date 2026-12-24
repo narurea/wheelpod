@@ -72,7 +72,7 @@ final class DownloadListTests {
 
     @Test func 中止すると_残りは始める前に戻る() async throws {
         let items = try await add("endless.mp3", "one.wav")
-        downloads.start(items.sorted { first, _ in first.video.title == "endless" })
+        downloads.start(items.sorted { first, _ in first.video?.title == "endless" })
         try await wait { items.contains { if case .downloading = $0.state { true } else { false } } }
         // ダウンロードしている間は、一覧から消せない
         downloads.remove(items)

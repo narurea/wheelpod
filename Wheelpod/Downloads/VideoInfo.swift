@@ -6,6 +6,8 @@ nonisolated struct VideoInfo: Sendable {
     let json: Data
     /// 同じ動画かどうかを見分けるためのもの。
     let id: String
+    /// 動画のページ。
+    let link: URL?
     let title: String
     let channel: String
     /// 長さ（秒）。
@@ -25,6 +27,7 @@ nonisolated struct VideoInfo: Sendable {
         self.json = json
         // サイトが違うと、同じ名前のことがある
         id = [fields["webpage_url"] as? String ?? "", name].joined(separator: " ")
+        link = (fields["webpage_url"] as? String).flatMap { URL(string: $0) }
         title = fields["title"] as? String ?? name
         channel = fields["channel"] as? String ?? fields["uploader"] as? String ?? ""
         duration = fields["duration"] as? Double

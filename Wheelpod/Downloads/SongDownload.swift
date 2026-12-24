@@ -6,6 +6,8 @@ nonisolated struct SongDownload: Sendable {
     let tags: SongTags
     let format: SongFormat
     let library: Place
+    /// 動画の画像の代わりに付けるジャケット。
+    var cover: URL?
 
     /// できた曲を置く場所。
     var destination: URL {
@@ -29,6 +31,7 @@ nonisolated struct SongDownload: Sendable {
     ) async throws -> Bool {
         defer { updates.finish() }
         async let foundLyrics = findLyrics(with: lyricsSearch)
+        async let ownCover = downloadCover()
         try library.prepare()
         // 移すだけで済むように、ライブラリと同じディスクに作る
         let folder = try FileManager.default.url(
@@ -43,8 +46,10 @@ nonisolated struct SongDownload: Sendable {
             throw FileProblem(name: tags.title, reason: "音声をダウンロードできませんでした。")
         }
         let cover = folder.appending(component: "cover.jpg")
-        let coverData = files.first { $0.hasPrefix("thumbnail.") }
-            .flatMap { Artwork.squareJPEG(from: folder.appending(component: $0)) }
+        var coverData = await ownCover
+        if coverData == nil, let thumbnail = files.first(where: { $0.hasPrefix("thumbnail.") }) {
+            coverData = Artwork.squareJPEG(from: folder.appending(component: thumbnail))
+        }
         try coverData?.write(to: cover)
 
         let song = folder.appending(component: "song." + format.fileExtension)
@@ -61,6 +66,15 @@ nonisolated struct SongDownload: Sendable {
         // 歌詞だけを置けなくても、曲は使える
         if let lyrics { try? await LyricsFile.save(lyrics, for: destination, in: library) }
         return lyrics != nil
+    }
+
+    /// `cover` を取得する。取得できなければ `nil`。
+    private func downloadCover() async -> Data? {
+        guard let cover,
+              let (data, status, _) = try? await URLSession.shared.patientData(for: URLRequest(url: cover, timeoutInterval: 20)),
+              status == 200
+        else { return nil }
+        return Artwork.squareJPEG(fromPhoto: data)
     }
 
     /// 歌詞を探す。見つからないときや、もうあるときは `nil`。

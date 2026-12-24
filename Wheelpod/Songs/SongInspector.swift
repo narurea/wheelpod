@@ -7,10 +7,15 @@ extension View {
     }
 }
 
+/// 「情報」の欄を開いているかどうかの、保存先。
+enum InfoPanelSetting {
+    static let key = "showsInfoPanel"
+}
+
 private struct InfoPanel<Panel: View>: ViewModifier {
     let panel: Panel
 
-    @AppStorage("showsInfoPanel") private var isPresented = true
+    @AppStorage(InfoPanelSetting.key) private var isPresented = true
 
     func body(content: Content) -> some View {
         content

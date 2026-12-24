@@ -86,7 +86,15 @@ nonisolated final class DownloadTests: Sendable {
         let (videos, problems) = try await read("\(server.address)/missing.mp3")
         #expect(videos.isEmpty)
         #expect(problems.map(\.reason) == ["見つかりません。削除されたか、公開されていません。"])
-        #expect(try await read("https://open.spotify.com/track/a").problems.map(\.reason) == ["Spotify のリンクには、まだ対応していません。"])
+        #expect(try await read("https://open.spotify.com/track/a").problems.map(\.reason) == ["Spotify からは、音を取り込めません。"])
+    }
+
+    @concurrent @Test func 検索で見つけた動画は_調べてからダウンロードする() async throws {
+        let video = try #require(VideoInfo(json: Data("""
+            {"_type": "url", "ie_key": "Generic", "id": "a", "url": "\(server.address)/tone.wav", "title": "曲"}
+            """.utf8)))
+        try await download(video, SongTags(title: "曲", artist: "だれか"), as: .m4a)
+        #expect(names(in: "Music/だれか") == ["曲.m4a"])
     }
 
     @concurrent @Test func 途中で失敗したら_何も残さない() async throws {

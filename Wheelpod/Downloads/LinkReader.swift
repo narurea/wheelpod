@@ -8,8 +8,8 @@ nonisolated enum LinkReader {
         _ link: URL, with tools: Toolbox, found: AsyncStream<VideoInfo>.Continuation
     ) async throws -> [FileProblem] {
         defer { found.finish() }
-        guard link.host()?.contains("spotify") != true else {
-            return [FileProblem(name: link.absoluteString, reason: "Spotify のリンクには、まだ対応していません。")]
+        guard !SpotifyLink.isSpotify(link) else {
+            return [FileProblem(name: link.absoluteString, reason: "Spotify からは、音を取り込めません。")]
         }
         var problems: [FileProblem] = []
         let arguments = [

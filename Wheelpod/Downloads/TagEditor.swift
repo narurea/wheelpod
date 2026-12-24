@@ -3,7 +3,7 @@ import SwiftUI
 /// 選んだ曲の、曲名などの入力欄。何曲か選んでいるときは、まとめて同じ値にする。
 struct TagEditor: View {
     let items: [DownloadItem]
-    let format: SongFormat
+    let downloads: DownloadList
 
     var body: some View {
         if items.isEmpty {
@@ -27,11 +27,15 @@ struct TagEditor: View {
                             field("年", \.year)
                         }
                     }
-                    .disabled(!items.allSatisfy(\.canStart))
+                    .disabled(!items.allSatisfy(\.canEdit))
                     if let item = items.first, items.count == 1 {
                         labeled("保存先") {
-                            Text((["Music"] + item.tags.trimmed.location(withExtension: format.fileExtension)).joined(separator: "/"))
+                            Text((["Music"] + item.tags.trimmed.location(withExtension: downloads.format.fileExtension)).joined(separator: "/"))
                                 .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if item.spotify != nil {
+                            Divider()
+                            VideoPicker(item: item, downloads: downloads)
                         }
                     }
                 }

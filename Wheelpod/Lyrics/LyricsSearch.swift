@@ -53,17 +53,8 @@ nonisolated struct LyricsSearch: Sendable {
         var query = [URLQueryItem(name: "track_name", value: title)]
         if let artist { query.append(URLQueryItem(name: "artist_name", value: artist)) }
         let url = server.appending(path: "api/search").appending(queryItems: query)
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.setValue("Wheelpod", forHTTPHeaderField: "User-Agent")
-        var (data, response) = try await URLSession.shared.data(for: request)
-        // 続けて探しすぎると、しばらく断られる
-        for _ in 0..<2 {
-            guard let refusal = response as? HTTPURLResponse, refusal.statusCode == 429 else { break }
-            let delay = refusal.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 5
-            try await Task.sleep(for: .seconds(min(max(delay, 1), 10)))
-            (data, response) = try await URLSession.shared.data(for: request)
-        }
-        if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
+        let (data, status, _) = try await URLSession.shared.patientData(for: URLRequest(url: url, timeoutInterval: 20))
+        guard status == 200 else {
             throw FileProblem(name: "LRCLIB", reason: "歌詞のサイトから、情報を取得できませんでした（HTTP \(status)）。")
         }
         return try JSONDecoder().decode([Song].self, from: data).filter {
@@ -91,11 +82,12 @@ nonisolated struct LyricsSearch: Sendable {
 
     // MARK: - 同じ曲かどうか
 
-    /// 「(feat. だれか)」や「(Live)」などを除いた曲名。
+    /// 「(feat. だれか)」や「 - Live」などを除いた曲名。
     static func mainTitle(of title: String) -> String {
         let main = title
             .replacing(/\s*[(（\[［【〔〈~～〜][^()（）\[\]［］【】〔〕〈〉~～〜]*[)）\]］】〕〉~～〜]/, with: "")
             .replacing(/\s+(?:feat|ft)\.?\s.*$/.ignoresCase(), with: "")
+            .replacing(/\s+[-–—]\s+.*$/, with: "")
         return key(main).isEmpty ? title : main
     }
 
@@ -108,7 +100,7 @@ nonisolated struct LyricsSearch: Sendable {
     }
 
     /// 「A, B」と「A」のように、一部だけが書いてあることもある。
-    private static func isSameArtist(_ first: String, _ second: String) -> Bool {
+    static func isSameArtist(_ first: String, _ second: String) -> Bool {
         let (first, second) = (key(first), key(second))
         return !first.isEmpty && !second.isEmpty && (first.contains(second) || second.contains(first))
     }

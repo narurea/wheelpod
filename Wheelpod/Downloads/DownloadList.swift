@@ -5,6 +5,10 @@ import Observation
 @Observable
 final class DownloadItem: Identifiable {
     enum State {
+        /// 音を取る動画を探している。
+        case searching
+        /// 合う動画がはっきりしないので、選んでもらうのを待っている。
+        case undecided
         case ready
         case waiting
         /// どこまで進んだか（0〜1）。分からない間は `nil`。
@@ -13,24 +17,58 @@ final class DownloadItem: Identifiable {
         case failed(String)
     }
 
-    let video: VideoInfo
+    /// 同じ曲かどうかを見分けるためのもの。
+    let key: String
+    /// 音を取る動画。
+    fileprivate(set) var video: VideoInfo?
+    /// Spotify のリンクから加えたときの、もとの曲。
+    fileprivate(set) var spotify: SpotifySong?
+    /// 音を取る動画として選べるもの。
+    fileprivate(set) var candidates: [VideoInfo] = []
     var tags: SongTags
-    fileprivate(set) var state = State.ready
+    fileprivate(set) var state: State
     /// ダウンロードしたときに、歌詞も見つかったか。
     fileprivate(set) var hasLyrics = false
 
     fileprivate init(_ video: VideoInfo) {
+        key = video.id
         self.video = video
         tags = video.guessedTags
+        state = .ready
     }
 
-    /// ダウンロードを始められるか。始めた後は、曲名なども変えられない。
+    fileprivate init(_ song: SpotifySong) {
+        key = Self.key(of: song)
+        spotify = song
+        tags = song.tags
+        state = .searching
+    }
+
+    fileprivate static func key(of song: SpotifySong) -> String { "spotify " + song.id }
+
+    /// ダウンロードを始められるか。
     var canStart: Bool {
         switch state {
-        case .ready, .failed: true
+        case .ready, .failed: video != nil
+        case .searching, .undecided, .waiting, .downloading, .done: false
+        }
+    }
+
+    /// 曲名などを変えられるか。
+    var canEdit: Bool {
+        switch state {
+        case .searching, .undecided, .ready, .failed: true
         case .waiting, .downloading, .done: false
         }
     }
+
+    /// 音を取る動画を変えられるか。
+    var canChooseVideo: Bool {
+        if case .searching = state { false } else { canEdit }
+    }
+
+    var picture: URL? { spotify?.cover ?? video?.thumbnail }
+    var duration: Double? { spotify?.duration ?? video?.duration }
 
     /// 終わったダウンロード。
     var finished: SongDownload? {
@@ -45,6 +83,8 @@ final class LinkLookup: Identifiable {
     fileprivate(set) var found: Set<DownloadItem.ID> = []
     /// 再生リストの曲の数。
     fileprivate(set) var totalCount: Int?
+    /// Spotify の曲のうち、YouTube で探し終わった数。ほかのリンクでは `nil`。
+    fileprivate(set) var searchedCount: Int?
     fileprivate var task: Task<Void, Never>?
 
     fileprivate init(_ link: URL) {
@@ -58,6 +98,8 @@ final class DownloadList {
     private static let formatKey = "songFormat"
     /// 同時に調べるリンクの数。
     private static let maxLookupCount = 3
+    /// 1つのリンクの中で、YouTube で同時に探す曲の数。
+    private static let maxSearchCount = 3
 
     private(set) var items: [DownloadItem] = []
     private(set) var lookups: [LinkLookup] = []
@@ -71,12 +113,19 @@ final class DownloadList {
     private let library: Library
     private let tools: () -> Toolbox
     private let lyricsSearch: LyricsSearch
+    private let spotify: SpotifyReader
+    private let videoSearch: VideoSearch
 
     /// - Parameter tools: 使うツール。途中で yt-dlp を更新することがあるので、始めるたびに調べる。
-    init(library: Library, tools: @escaping () -> Toolbox = { .current }, lyricsSearch: LyricsSearch = LyricsSearch()) {
+    init(
+        library: Library, tools: @escaping () -> Toolbox = { .current }, lyricsSearch: LyricsSearch = LyricsSearch(),
+        spotify: SpotifyReader = SpotifyReader(), videoSearch: VideoSearch = VideoSearch()
+    ) {
         self.library = library
         self.tools = tools
         self.lyricsSearch = lyricsSearch
+        self.spotify = spotify
+        self.videoSearch = videoSearch
         let saved = UserDefaults.standard.string(forKey: Self.formatKey)
         format = saved.flatMap(SongFormat.init) ?? .m4a
     }
@@ -104,7 +153,7 @@ final class DownloadList {
     private func startLookups() {
         for lookup in lookups.prefix(Self.maxLookupCount) where lookup.task == nil {
             lookup.task = Task {
-                await read(lookup)
+                if SpotifyLink.isSpotify(lookup.link) { await readSpotify(lookup) } else { await read(lookup) }
                 lookups.removeAll { $0 === lookup }
                 startLookups()
             }
@@ -140,17 +189,175 @@ final class DownloadList {
     /// 一覧に加える。すでにあれば、それを返す。
     @discardableResult func insert(_ video: VideoInfo) -> DownloadItem {
         // 済んだ曲は、形式などを変えて取り込み直せるように、新しいものと入れ替える
-        items.removeAll { $0.video.id == video.id && $0.finished != nil }
-        if let existing = items.first(where: { $0.video.id == video.id }) { return existing }
+        if let existing = unfinishedItem(for: video.id) { return existing }
         let item = DownloadItem(video)
         items.append(item)
         return item
+    }
+
+    /// 同じ曲で、まだ済んでいないもの。済んだものは、一覧から消す。
+    private func unfinishedItem(for key: String) -> DownloadItem? {
+        items.removeAll { $0.key == key && $0.finished != nil }
+        return items.first { $0.key == key }
     }
 
     func cancel(_ lookup: LinkLookup) {
         lookup.task?.cancel()
         // まだ始めていないものは、取り消すタスクがない
         if lookup.task == nil { lookups.removeAll { $0 === lookup } }
+    }
+
+    // MARK: - Spotify の曲
+
+    /// Spotify のリンクの曲を一覧に加えて、音を取る動画を YouTube で探す。
+    private func readSpotify(_ lookup: LinkLookup) async {
+        do {
+            let (songs, totalCount) = try await spotify.songs(of: lookup.link)
+            guard !songs.isEmpty else { throw FileProblem(name: "Spotify", reason: "曲が見つかりませんでした。") }
+            var added: [DownloadItem] = []
+            for song in songs {
+                if let existing = unfinishedItem(for: DownloadItem.key(of: song)) {
+                    lookup.found.insert(existing.id)
+                } else {
+                    let item = DownloadItem(song)
+                    items.append(item)
+                    added.append(item)
+                    lookup.found.insert(item.id)
+                }
+            }
+            if selection.isEmpty, songs.count == 1 { selection = lookup.found }
+            lookup.totalCount = added.count
+            lookup.searchedCount = 0
+            let problems = await searchVideos(for: added, in: lookup)
+            guard !Task.isCancelled else {
+                items.removeAll { item in
+                    if case .searching = item.state { added.contains { $0 === item } } else { false }
+                }
+                return
+            }
+            showSpotifyReport(on: added, readCount: songs.count, totalCount: totalCount, problems: problems)
+        } catch {
+            guard !Task.isCancelled else { return }
+            let message = "\(explanation(of: error))\n\(lookup.link)"
+            queue.show(WorkReport(title: "Spotify のリンクを読み取れませんでした", message: message, isWarning: true))
+        }
+    }
+
+    private func searchVideos(for items: [DownloadItem], in lookup: LinkLookup) async -> [FileProblem] {
+        await withTaskGroup(of: [FileProblem].self) { group in
+            var problems: [FileProblem] = []
+            for (index, item) in items.enumerated() {
+                if index >= Self.maxSearchCount, let found = await group.next() { problems += found }
+                guard !Task.isCancelled else { break }
+                group.addTask {
+                    let found = await self.searchVideo(for: item)
+                    await self.countSearch(in: lookup)
+                    return found
+                }
+            }
+            for await found in group { problems += found }
+            return problems
+        }
+    }
+
+    private func countSearch(in lookup: LinkLookup) {
+        lookup.searchedCount = (lookup.searchedCount ?? 0) + 1
+    }
+
+    /// 足りない情報を Spotify で調べてから、音を取る動画を探す。取り消されたら、探している途中のままにする。
+    private func searchVideo(for item: DownloadItem) async -> [FileProblem] {
+        guard let song = item.spotify else { return [] }
+        var problems: [FileProblem] = []
+        if song.needsDetails {
+            do {
+                let detailed = try await spotify.addingDetails(to: song)
+                item.spotify = detailed
+                // 調べている間に入力されたものは、そのまま残す
+                for tag in [\SongTags.album, \.track, \.year] where item.tags[keyPath: tag].isEmpty {
+                    item.tags[keyPath: tag] = detailed.tags[keyPath: tag]
+                }
+            } catch {
+                problems.append(FileProblem(
+                    name: song.tags.title, reason: "アルバム名などを調べられませんでした。\(explanation(of: error))"
+                ))
+            }
+        }
+        do {
+            let result = try await videoSearch.find(item.tags, duration: song.duration, with: tools())
+            item.candidates = result.candidates
+            item.video = result.best
+            item.state = result.best == nil ? .undecided : .ready
+        } catch {
+            guard !Task.isCancelled else { return [] }
+            item.state = .undecided
+            problems.append(FileProblem(name: song.tags.title, reason: "YouTube で探せませんでした。\(explanation(of: error))"))
+        }
+        return problems
+    }
+
+    private func showSpotifyReport(on added: [DownloadItem], readCount: Int, totalCount: Int, problems: [FileProblem]) {
+        let undecided = added.count { if case .undecided = $0.state { true } else { false } }
+        var notes: [String] = []
+        if totalCount > readCount {
+            notes.append("このプレイリストには \(totalCount) 曲ありますが、Spotify から読み取れるのは、最初の \(readCount) 曲だけです。")
+        }
+        if undecided > 0 {
+            notes.append("\(undecided) 曲は、合う動画がはっきりしませんでした。「確認」を押して、音を取る動画を選んでください。")
+        }
+        guard !notes.isEmpty || !problems.isEmpty else { return }
+        queue.show(WorkReport(
+            title: "Spotify の \(added.count) 曲を一覧に加えました", message: notes.isEmpty ? nil : notes.joined(separator: "\n"),
+            problems: problems, isWarning: totalCount > readCount || !problems.isEmpty
+        ))
+    }
+
+    /// 音を取る動画を、いまの曲名などで探し直す。
+    func searchAgain(for item: DownloadItem) {
+        guard item.spotify != nil, item.canChooseVideo else { return }
+        item.state = .searching
+        Task {
+            let problems = await searchVideo(for: item)
+            guard !problems.isEmpty else { return }
+            queue.show(WorkReport(title: "探し直せませんでした", problems: problems, isWarning: true))
+        }
+    }
+
+    /// 音を取る動画を決める。
+    func choose(_ video: VideoInfo, for item: DownloadItem) {
+        guard item.canChooseVideo else { return }
+        item.video = video
+        item.state = .ready
+    }
+
+    /// 音を取る動画を、リンクで決める。
+    func choose(_ link: URL, for item: DownloadItem) {
+        guard item.canChooseVideo else { return }
+        let previous = item.state
+        item.state = .searching
+        let tools = tools()
+        Task {
+            let (videos, continuation) = AsyncStream.makeStream(of: VideoInfo.self)
+            let reading = Task { try await LinkReader.read(link, with: tools, found: continuation) }
+            // 再生リストのリンクなら、最初の動画だけを使う
+            var iterator = videos.makeAsyncIterator()
+            let video = await iterator.next()
+            if let video {
+                reading.cancel()
+                item.candidates.removeAll { $0.id == video.id }
+                item.candidates.insert(video, at: 0)
+                item.video = video
+                item.state = .ready
+            } else {
+                item.state = previous
+                var reason = "曲が見つかりませんでした。"
+                do {
+                    if let problem = try await reading.value.first { reason = problem.reason }
+                } catch {
+                    reason = explanation(of: error)
+                }
+                queue.show(WorkReport(title: "このリンクは使えません", message: "\(reason)\n\(link)", isWarning: true))
+            }
+        }
     }
 
     // MARK: - ダウンロード
@@ -161,10 +368,14 @@ final class DownloadList {
         guard !items.isEmpty else { return }
         for item in items {
             item.tags = item.tags.trimmed
-            if item.tags.title.isEmpty { item.tags.title = item.video.title }
+            if item.tags.title.isEmpty { item.tags.title = item.spotify?.tags.title ?? item.video?.title ?? "" }
         }
         let place = library.browser.place
-        var downloads = items.map { ($0, SongDownload(video: $0.video, tags: $0.tags, format: format, library: place)) }
+        var downloads = items.compactMap { item in
+            item.video.map { video in
+                (item, SongDownload(video: video, tags: item.tags, format: format, library: place, cover: item.spotify?.cover))
+            }
+        }
         Task {
             let existing = downloads.filter { FileItem(url: $0.1.destination) != nil }.map(\.0.id)
             var replaceable: Set<DownloadItem.ID> = []
@@ -272,7 +483,7 @@ final class DownloadList {
     /// 一覧から消す。ダウンロードした曲のファイルは、そのまま残る。
     func remove(_ removed: [DownloadItem]) {
         // ダウンロードしている間は、一覧に残す
-        let ids = Set(removed.filter { $0.canStart || $0.finished != nil }.map(\.id))
+        let ids = Set(removed.filter { $0.canEdit || $0.finished != nil }.map(\.id))
         items.removeAll { ids.contains($0.id) }
         selection.subtract(ids)
     }

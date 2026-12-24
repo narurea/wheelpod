@@ -8,6 +8,7 @@ struct DownloadsView: View {
 
     @State private var linkText = ""
     @FocusState private var isLinkFocused: Bool
+    @AppStorage(InfoPanelSetting.key) private var showsInfo = true
 
     private var selectedItems: [DownloadItem] { items(downloads.selection) }
 
@@ -36,7 +37,7 @@ struct DownloadsView: View {
             }
         }
         .infoPanel {
-            TagEditor(items: selectedItems, format: downloads.format)
+            TagEditor(items: selectedItems, downloads: downloads)
                 // 選び直したときに、入力の途中の文字が次の曲に入らないようにする
                 .id(downloads.selection)
         }
@@ -47,7 +48,7 @@ struct DownloadsView: View {
 
     private var linkField: some View {
         HStack {
-            TextField("YouTube などのリンクを貼り付け", text: $linkText)
+            TextField("YouTube や Spotify などのリンクを貼り付け", text: $linkText)
                 .textFieldStyle(.roundedBorder)
                 .focused($isLinkFocused)
                 .onSubmit(addLinks)
@@ -71,7 +72,10 @@ struct DownloadsView: View {
         ScrollViewReader { scroll in
             List(selection: $downloads.selection) {
                 ForEach(downloads.items) { item in
-                    DownloadRow(item: item) { downloads.start([item]) }
+                    DownloadRow(item: item) { downloads.start([item]) } check: {
+                        downloads.selection = [item.id]
+                        showsInfo = true
+                    }
                 }
                 ForEach(downloads.lookups) { lookup in
                     LookupRow(lookup: lookup) { downloads.cancel(lookup) }
@@ -89,7 +93,7 @@ struct DownloadsView: View {
                 ContentUnavailableView(
                     "リンクから曲を取り込めます",
                     systemImage: "arrow.down.circle",
-                    description: Text("YouTube などのリンクを、上の欄に貼り付けてください。\n再生リストのリンクなら、全部の曲をまとめて取り込めます。")
+                    description: Text("YouTube や Spotify などのリンクを、上の欄に貼り付けてください。\n再生リストやアルバムのリンクなら、全部の曲をまとめて取り込めます。")
                 )
                 .allowsHitTesting(false)
             }
@@ -161,10 +165,11 @@ struct DownloadsView: View {
 private struct DownloadRow: View {
     let item: DownloadItem
     let retry: () -> Void
+    let check: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: item.video.thumbnail) { image in
+            AsyncImage(url: item.picture) { image in
                 ArtworkView(image: image)
             } placeholder: {
                 ArtworkView(image: nil)
@@ -191,8 +196,15 @@ private struct DownloadRow: View {
 
     @ViewBuilder private var status: some View {
         switch item.state {
+        case .searching:
+            ProgressView()
+                .controlSize(.small)
+                .help("YouTube で、同じ曲を探しています")
+        case .undecided:
+            Button("確認", systemImage: "exclamationmark.triangle.fill") { check() }
+                .help("音を取る動画を選びます")
         case .ready:
-            if let duration = item.video.duration {
+            if let duration = item.duration {
                 Text(Duration.seconds(duration), format: .time(pattern: .minuteSecond))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -228,7 +240,9 @@ private struct LookupRow: View {
                 .controlSize(.small)
                 .frame(width: 44)
             VStack(alignment: .leading, spacing: 2) {
-                if let total = lookup.totalCount {
+                if let count = lookup.searchedCount, let total = lookup.totalCount {
+                    Text("同じ曲を YouTube で探しています… \(count) / \(total) 曲")
+                } else if let total = lookup.totalCount {
                     Text("リンクを調べています… \(lookup.found.count) / \(total) 曲")
                 } else {
                     Text("リンクを調べています…")
