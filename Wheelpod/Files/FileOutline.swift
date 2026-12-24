@@ -143,7 +143,7 @@ final class FileOutlineController: NSObject {
         }
     }
 
-    /// フォルダは開くか閉じ、曲は再生する。
+    /// フォルダは開くか閉じ、曲や動画は再生する。
     @objc private func openClickedItem() {
         guard let node = outlineView.item(atRow: outlineView.clickedRow) as? FileNode else { return }
         if !node.item.isFolder {
@@ -227,9 +227,9 @@ extension FileOutlineController {
         }
         let urls = draggedURLs(info)
         let operation = browser.dropOperation(for: urls, into: folder)
-        // どのフォルダにも重ねずに落とすと Music に入るので、そこを目立たせる
-        if operation == .copy, folder === browser.root, let music = browser.musicFolder {
-            folder = music
+        // どのフォルダにも重ねずに落とすと Music か Videos に入るので、そこを目立たせる
+        if operation == .copy, folder === browser.root, let destination = browser.defaultFolder(for: urls) {
+            folder = destination
         }
         outlineView.setDropItem(folder === browser.root ? nil : folder, dropChildIndex: NSOutlineViewDropOnItemIndex)
         return operation
@@ -242,7 +242,8 @@ extension FileOutlineController {
         let urls = draggedURLs(info)
         switch browser.dropOperation(for: urls, into: folder) {
         case .move: browser.move(urls, into: folder)
-        case .copy: browser.add(urls, into: folder === browser.root ? browser.place.musicFolder : folder.item.url)
+        case .copy where folder === browser.root: browser.add(urls)
+        case .copy: browser.add(urls, into: folder.item.url)
         default: return false
         }
         return true
@@ -296,7 +297,9 @@ extension FileOutlineController: NSMenuDelegate {
         if let clicked {
             // 選んでいないものを右クリックしたら、それだけを操作する
             let nodes = outlineView.isRowSelected(outlineView.clickedRow) ? browser.selection : [clicked]
-            if nodes.count == 1, clicked.item.isFolder || SongOrder.isSong(clicked.item) {
+            if nodes.count == 1,
+               clicked.item.isFolder || SongOrder.isSong(clicked.item) || VideoFile.isVideo(clicked.item.url)
+            {
                 menu.addItem("再生") { [browser] in browser.play(clicked.item) }
                 menu.addItem(.separator())
             }
@@ -305,10 +308,11 @@ extension FileOutlineController: NSMenuDelegate {
                     target.browser.mirror(nodes.map(\.item.url), from: browser.place)
                 }
             }
-            for target in playlistTargets {
+            let hasSongs = nodes.contains { $0.item.isFolder || Playlist.isSong($0.item.url) }
+            for target in playlistTargets where hasSongs {
                 menu.addItem(withTitle: target.title, action: nil, keyEquivalent: "").submenu = playlistMenu(for: target, adding: nodes)
             }
-            if nodes.contains(where: { $0.item.isFolder || Playlist.isSong($0.item.url) }) {
+            if hasSongs {
                 menu.addItem("歌詞を探す") { [browser] in browser.findLyrics(in: nodes.map(\.item)) }
             }
             if nodes.count == 1 {

@@ -211,7 +211,9 @@ final class CopyTests {
     }
 
     private func run(_ plan: CopyPlan, replacing: Bool) async -> CopyResult {
-        await plan.run(replacingConflicts: replacing, progress: AsyncStream.makeStream(of: CopyProgress.self).continuation)
+        await plan.run(
+            replacingConflicts: replacing, ffmpeg: Toolbox.current.ffmpeg, progress: AsyncStream.makeStream(of: CopyProgress.self).continuation
+        )
     }
 
     private func copy(_ paths: [String], from source: Place, to destination: Place) async throws -> CopyResult {

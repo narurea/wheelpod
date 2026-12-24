@@ -50,8 +50,8 @@ nonisolated final class DownloadTests: Sendable {
         #expect(mp3Info.format.hasPrefix("MP3・192 kbps"))
     }
 
-    @concurrent @Test(arguments: [SongFormat.m4a, .mp3At320])
-    func ジャケットを付け_AACは変換しない(format: SongFormat) async throws {
+    @concurrent @Test(arguments: [MediaFormat.m4a, .mp3At320])
+    func ジャケットを付け_AACは変換しない(format: MediaFormat) async throws {
         try await ToolRun.run(
             tools.ffmpeg, ["-i", "tone.wav", "-c:a", "aac_at", "-b:a", "128k", "-f", "ipod", "tone.m4a"], in: server.folder
         )
@@ -97,6 +97,36 @@ nonisolated final class DownloadTests: Sendable {
         #expect(names(in: "Music/だれか") == ["曲.m4a"])
     }
 
+    @concurrent @Test func 動画は_映像と音声を1つにまとめて置く() async throws {
+        try server.add(TestServer.clip, as: "clip.mp4")
+        for (name, stream) in [("picture.mp4", "0:v"), ("sound.m4a", "0:a")] {
+            try await ToolRun.run(tools.ffmpeg, ["-i", "clip.mp4", "-map", stream, "-c", "copy", "-f", "mp4", name], in: server.folder)
+        }
+        // YouTube と同じように、映像と音声が別々になっている動画
+        let video = try #require(VideoInfo(json: Data("""
+            {"id": "a", "title": "Video", "extractor": "youtube", "extractor_key": "Youtube", "webpage_url": "\(server.address)/watch",
+             "formats": [
+                {"format_id": "140", "url": "\(server.address)/sound.m4a", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 128},
+                {"format_id": "137", "url": "\(server.address)/picture.mp4", "ext": "mp4", "acodec": "none", "vcodec": "avc1.640028", "height": 1080},
+                {"format_id": "271", "url": "\(server.address)/none.webm", "ext": "webm", "acodec": "none", "vcodec": "vp9", "height": 1440},
+                {"format_id": "399", "url": "\(server.address)/none.mp4", "ext": "mp4", "acodec": "none", "vcodec": "av01.0.08M.08", "height": 1080}
+             ]}
+            """.utf8)))
+        let file = try await download(video, SongTags(title: "動画: 1"), as: .mp4)
+        #expect(names(in: "Videos") == ["動画／ 1.mp4"])
+        #expect(names(in: "Music").isEmpty)
+        let streams = await #expect(throws: ToolRun.Failure.self) {
+            try await ToolRun.run(self.tools.ffmpeg, ["-i", file.path], in: self.folder)
+        }
+        #expect(streams?.log.contains("Video: h264") == true)
+        #expect(streams?.log.contains("Audio: aac") == true)
+
+        // 映像と音声が、はじめから1つになっている動画
+        let whole = try #require(try await read("\(server.address)/clip.mp4").videos.first)
+        try await download(whole, SongTags(title: "clip"), as: .mp4)
+        #expect(Set(names(in: "Videos")) == ["clip.mp4", "動画／ 1.mp4"])
+    }
+
     @concurrent @Test func 途中で失敗したら_何も残さない() async throws {
         try server.add(Data("音声ではない".utf8), as: "broken.mp3")
         let video = try #require(try await read("\(server.address)/broken.mp3").videos.first)
@@ -116,8 +146,8 @@ nonisolated final class DownloadTests: Sendable {
     }
 
     @discardableResult
-    private func download(_ video: VideoInfo, _ tags: SongTags, as format: SongFormat) async throws -> URL {
-        let download = SongDownload(video: video, tags: tags, format: format, library: library)
+    private func download(_ video: VideoInfo, _ tags: SongTags, as format: MediaFormat) async throws -> URL {
+        let download = MediaDownload(video: video, tags: tags, format: format, library: library)
         let (updates, continuation) = AsyncStream.makeStream(of: Double?.self)
         _ = try await download.run(
             with: tools, lyricsSearch: LyricsSearch(server: #require(URL(string: server.address))), replacingExisting: false,

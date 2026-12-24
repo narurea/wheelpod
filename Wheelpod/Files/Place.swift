@@ -18,6 +18,12 @@ nonisolated struct Place: Hashable, Sendable {
     /// 音楽を入れるフォルダ。
     var musicFolder: URL { root.appending(component: "Music") }
 
+    /// 動画を入れるフォルダ。
+    var videoFolder: URL { root.appending(component: "Videos") }
+
+    /// 置き場所を決めずに加えたものを入れるフォルダ。
+    func defaultFolder(for url: URL) -> URL { VideoFile.isVideo(url) ? videoFolder : musicFolder }
+
     /// Rockbox がプレイリストを探すフォルダ。
     var playlistFolder: URL { root.appending(component: "Playlists") }
 

@@ -127,7 +127,7 @@ final class LyricsFileTests {
         for sources in [[song], [lyrics, song, other]] {
             let plan = try CopyPlan(copying: CopySource.mirroring(sources, from: library, to: device), to: device)
             let (_, updates) = AsyncStream.makeStream(of: CopyProgress.self)
-            let result = await plan.run(replacingConflicts: false, progress: updates)
+            let result = await plan.run(replacingConflicts: false, ffmpeg: Toolbox.current.ffmpeg, progress: updates)
             #expect(result.problems.isEmpty)
             #expect(result.interruption == nil)
         }

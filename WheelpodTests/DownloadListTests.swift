@@ -45,6 +45,20 @@ final class DownloadListTests {
         #expect(Set(copied.map(\.name)) == ["かな.m4a", "かな.txt", "cover.jpg"])
     }
 
+    @Test func 動画としてダウンロードすると_題名だけを使う() async throws {
+        let format = downloads.format
+        defer { downloads.format = format }
+        try server.add(TestServer.clip, as: "clip.mp4")
+        let item = try #require(try await add("clip.mp4").first)
+        item.tags = SongTags(title: "曲名", artist: "だれか")
+        item.videoTitle = " 題名 "
+        downloads.format = .mp4
+        try await download([item])
+        #expect(item.finished?.destination == library.browser.place.videoFolder.appending(component: "題名.mp4"))
+        #expect(downloads.queue.reports.map(\.title) == ["1 本の動画をダウンロードしました"])
+        #expect(item.tags.artist == "だれか")
+    }
+
     @Test func 同じリンクは重ねず_済んだ曲だけ入れ替える() async throws {
         let first = try #require(try await add("one.wav").first)
         first.tags.artist = "直した名前"

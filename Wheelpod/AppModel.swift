@@ -54,13 +54,13 @@ final class AppModel {
 
     /// サイドバーに落とされたものを受け取る。
     ///
-    /// ライブラリと iPod の間では同じ階層に、ほかから持ってきたものは Music にコピーする。
+    /// ライブラリと iPod の間では同じ階層に、ほかから持ってきたものは Music か Videos にコピーする。
     func receive(_ urls: [URL], in browser: FileBrowser) {
         for (place, urls) in grouped(urls) where place != browser.place {
             if let place {
                 browser.mirror(urls, from: place)
             } else {
-                browser.add(urls, into: browser.place.musicFolder)
+                browser.add(urls)
             }
         }
     }

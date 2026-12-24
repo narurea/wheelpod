@@ -95,13 +95,13 @@ git -c advice.detachedHead=false clone --quiet --depth 1 --branch "n$ffmpeg" htt
         --enable-audiotoolbox \
         --enable-libmp3lame \
         --enable-bsf=aac_adtstoasc \
-        --enable-decoder='aac,aac_latm,alac,flac,mjpeg,mp3,opus,pcm_*,vorbis' \
-        --enable-demuxer=aac,flac,image2,matroska,mov,mp3,mpegts,ogg,wav \
-        --enable-encoder=aac_at,libmp3lame \
-        --enable-filter=aformat,anull,aresample \
-        --enable-muxer=ipod,mp3 \
-        --enable-parser=aac,aac_latm,flac,mjpeg,mpegaudio,opus,vorbis \
-        --enable-protocol=file
+        --enable-decoder='aac,aac_latm,ac3,alac,eac3,flac,h264,hevc,mjpeg,mp3,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,opus,pcm_*,prores,vorbis,vp8,vp9' \
+        --enable-demuxer=aac,avi,flac,image2,matroska,mov,mp3,mpegts,ogg,wav \
+        --enable-encoder=aac_at,libmp3lame,mp2,mpeg2video \
+        --enable-filter=aformat,anull,aresample,format,fps,hflip,null,scale,setsar,transpose,vflip \
+        --enable-muxer=ipod,mp3,mp4,mpeg1system \
+        --enable-parser=aac,aac_latm,ac3,flac,h264,hevc,mjpeg,mpeg4video,mpegaudio,mpegvideo,opus,vorbis,vp8,vp9 \
+        --enable-protocol=file,pipe
     quietly make -j"$jobs" ffmpeg
 )
 cp "$work/ffmpeg/ffmpeg" "$tools/"

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// 取り込む曲1つ。
+/// 取り込む曲か動画1つ。
 @Observable
 final class DownloadItem: Identifiable {
     enum State {
@@ -13,7 +13,7 @@ final class DownloadItem: Identifiable {
         case waiting
         /// どこまで進んだか（0〜1）。分からない間は `nil`。
         case downloading(Double?)
-        case done(SongDownload)
+        case done(MediaDownload)
         case failed(String)
     }
 
@@ -26,6 +26,8 @@ final class DownloadItem: Identifiable {
     /// 音を取る動画として選べるもの。
     fileprivate(set) var candidates: [VideoInfo] = []
     var tags: SongTags
+    /// 動画として取り込むときの題名。
+    var videoTitle: String
     fileprivate(set) var state: State
     /// ダウンロードしたときに、歌詞も見つかったか。
     fileprivate(set) var hasLyrics = false
@@ -34,6 +36,7 @@ final class DownloadItem: Identifiable {
         key = video.id
         self.video = video
         tags = video.guessedTags
+        videoTitle = video.title
         state = .ready
     }
 
@@ -41,6 +44,7 @@ final class DownloadItem: Identifiable {
         key = Self.key(of: song)
         spotify = song
         tags = song.tags
+        videoTitle = song.tags.title
         state = .searching
     }
 
@@ -71,7 +75,7 @@ final class DownloadItem: Identifiable {
     var duration: Double? { spotify?.duration ?? video?.duration }
 
     /// 終わったダウンロード。
-    var finished: SongDownload? {
+    var finished: MediaDownload? {
         if case .done(let download) = state { download } else { nil }
     }
 }
@@ -92,7 +96,7 @@ final class LinkLookup: Identifiable {
     }
 }
 
-/// リンクから取り込む曲の一覧。
+/// リンクから取り込む曲や動画の一覧。
 @Observable
 final class DownloadList {
     private static let formatKey = "songFormat"
@@ -104,7 +108,7 @@ final class DownloadList {
     private(set) var items: [DownloadItem] = []
     private(set) var lookups: [LinkLookup] = []
     var selection: Set<DownloadItem.ID> = []
-    var format: SongFormat {
+    var format: MediaFormat {
         didSet { UserDefaults.standard.set(format.rawValue, forKey: Self.formatKey) }
     }
     /// ダウンロードの間も iPod へコピーできるように、コピーとは別にする。
@@ -127,7 +131,7 @@ final class DownloadList {
         self.spotify = spotify
         self.videoSearch = videoSearch
         let saved = UserDefaults.standard.string(forKey: Self.formatKey)
-        format = saved.flatMap(SongFormat.init) ?? .m4a
+        format = saved.flatMap(MediaFormat.init) ?? .m4a
     }
 
     // MARK: - リンクを調べる
@@ -364,16 +368,27 @@ final class DownloadList {
 
     /// ダウンロードして、ライブラリに置く。
     func start(_ items: [DownloadItem]) {
-        let items = items.filter(\.canStart)
+        var items = items.filter(\.canStart)
+        let format = format
+        if format.isVideo, items.contains(where: { $0.spotify != nil }) {
+            items.removeAll { $0.spotify != nil }
+            queue.show(WorkReport(
+                title: "Spotify のリンクからは、動画を取り込めません",
+                message: "形式で M4A か MP3 を選ぶと、曲として取り込めます。", isWarning: true
+            ))
+        }
         guard !items.isEmpty else { return }
         for item in items {
             item.tags = item.tags.trimmed
             if item.tags.title.isEmpty { item.tags.title = item.spotify?.tags.title ?? item.video?.title ?? "" }
+            item.videoTitle = item.videoTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if item.videoTitle.isEmpty { item.videoTitle = item.video?.title ?? "" }
         }
         let place = library.browser.place
         var downloads = items.compactMap { item in
             item.video.map { video in
-                (item, SongDownload(video: video, tags: item.tags, format: format, library: place, cover: item.spotify?.cover))
+                let tags = format.isVideo ? SongTags(title: item.videoTitle) : item.tags
+                return (item, MediaDownload(video: video, tags: tags, format: format, library: place, cover: item.spotify?.cover))
             }
         }
         Task {
@@ -381,7 +396,7 @@ final class DownloadList {
             var replaceable: Set<DownloadItem.ID> = []
             if !existing.isEmpty {
                 let answer = await ask(
-                    "同じ名前の曲が、ライブラリに \(existing.count) 曲あります",
+                    "同じ名前の\(format.noun)が、ライブラリに \(format.number(existing.count))あります",
                     "置き換えると、いまあるファイルはゴミ箱に移ります。",
                     buttons: ["置き換える", "置き換えずに残す", "キャンセル"]
                 )
@@ -395,15 +410,15 @@ final class DownloadList {
             downloads.removeAll { !$0.0.canStart }
             guard !downloads.isEmpty else { return }
             for (item, _) in downloads { item.state = .waiting }
-            queue.add("曲をダウンロードしています") { [self, downloads, replaceable] work in
-                await run(downloads, replacing: replaceable, in: work)
+            queue.add("\(format.noun)をダウンロードしています") { [self, downloads, replaceable] work in
+                await run(downloads, as: format, replacing: replaceable, in: work)
             }
         }
     }
 
     /// - Parameter replaceable: 同じ名前のファイルを置き換えてよい曲。
     private func run(
-        _ downloads: [(DownloadItem, SongDownload)], replacing replaceable: Set<DownloadItem.ID>, in work: Work
+        _ downloads: [(DownloadItem, MediaDownload)], as format: MediaFormat, replacing replaceable: Set<DownloadItem.ID>, in work: Work
     ) async -> WorkReport {
         let tools = tools()
         var placed: Set<URL> = []
@@ -414,7 +429,7 @@ final class DownloadList {
                 item.state = .ready
                 continue
             }
-            work.detail = "\(index + 1) / \(downloads.count) 曲・\(download.tags.title)"
+            work.detail = "\(index + 1) / \(format.number(downloads.count))・\(download.tags.title)"
             item.state = .downloading(nil)
 
             // いっしょにダウンロードした曲どうしは、同じ名前でも置き換えない
@@ -441,26 +456,30 @@ final class DownloadList {
                 problems.append(problem)
             }
         }
-        return report(doneCount: placed.count, lyricsCount: lyricsCount, problems: problems, isCancelled: Task.isCancelled)
+        return report(
+            on: format, doneCount: placed.count, lyricsCount: lyricsCount, problems: problems, isCancelled: Task.isCancelled
+        )
     }
 
-    private func report(doneCount: Int, lyricsCount: Int, problems: [FileProblem], isCancelled: Bool) -> WorkReport {
+    private func report(
+        on format: MediaFormat, doneCount: Int, lyricsCount: Int, problems: [FileProblem], isCancelled: Bool
+    ) -> WorkReport {
         guard isCancelled || !problems.isEmpty else {
             return WorkReport(
-                title: "\(doneCount) 曲をダウンロードしました",
+                title: "\(format.counted(doneCount))をダウンロードしました",
                 message: lyricsCount > 0 ? "\(lyricsCount) 曲は、歌詞も見つかりました。" : nil
             )
         }
         return WorkReport(
-            title: isCancelled ? "ダウンロードを中止しました" : "\(problems.count) 曲をダウンロードできませんでした",
-            message: doneCount > 0 ? "\(doneCount) 曲はダウンロードできています。" : nil,
+            title: isCancelled ? "ダウンロードを中止しました" : "\(format.counted(problems.count))をダウンロードできませんでした",
+            message: doneCount > 0 ? "\(format.number(doneCount))はダウンロードできています。" : nil,
             problems: problems, isWarning: !problems.isEmpty
         )
     }
 
-    // MARK: - 済んだ曲
+    // MARK: - 済んだもの
 
-    /// ダウンロードした曲を、ジャケットと一緒に、同じ階層にコピーする。
+    /// ダウンロードした曲や動画を、ジャケットと一緒に、同じ階層にコピーする。
     func copy(_ items: [DownloadItem], to browser: FileBrowser) {
         forEachLibrary(of: items) { browser.mirror($0, from: $1) }
     }

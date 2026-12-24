@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// リンクから曲を取り込む画面。
+/// リンクから曲や動画を取り込む画面。
 struct DownloadsView: View {
     @Bindable var downloads: DownloadList
     let copyTargets: [CopyTarget]
@@ -72,7 +72,7 @@ struct DownloadsView: View {
         ScrollViewReader { scroll in
             List(selection: $downloads.selection) {
                 ForEach(downloads.items) { item in
-                    DownloadRow(item: item) { downloads.start([item]) } check: {
+                    DownloadRow(item: item, format: item.finished?.format ?? downloads.format) { downloads.start([item]) } check: {
                         downloads.selection = [item.id]
                         showsInfo = true
                     }
@@ -91,9 +91,9 @@ struct DownloadsView: View {
         .overlay {
             if downloads.items.isEmpty, downloads.lookups.isEmpty {
                 ContentUnavailableView(
-                    "リンクから曲を取り込めます",
+                    "リンクから曲や動画を取り込めます",
                     systemImage: "arrow.down.circle",
-                    description: Text("YouTube や Spotify などのリンクを、上の欄に貼り付けてください。\n再生リストやアルバムのリンクなら、全部の曲をまとめて取り込めます。")
+                    description: Text("YouTube や Spotify などのリンクを、上の欄に貼り付けてください。\n再生リストやアルバムのリンクなら、まとめて取り込めます。動画は、下の「形式」で選びます。")
                 )
                 .allowsHitTesting(false)
             }
@@ -113,7 +113,9 @@ struct DownloadsView: View {
             ForEach(copyTargets) { target in
                 Button(target.title) { downloads.copy(items, to: target.browser) }
             }
-            AddToPlaylistMenu(targets: playlistTargets) { playlists, id in downloads.add(items, to: id, in: playlists) }
+            if finished.contains(where: { !$0.format.isVideo }) {
+                AddToPlaylistMenu(targets: playlistTargets) { playlists, id in downloads.add(items, to: id, in: playlists) }
+            }
             Button("Finder に表示") { NSWorkspace.shared.activateFileViewerSelecting(finished.map(\.destination)) }
         }
         if !items.isEmpty {
@@ -143,19 +145,24 @@ struct DownloadsView: View {
 
     private var formatPicker: some View {
         Picker("形式", selection: $downloads.format) {
-            ForEach(SongFormat.allCases) { format in
-                Text(format.name).tag(format)
-            }
+            Section("曲") { formatChoices(MediaFormat.songs) }
+            Section("動画") { formatChoices(MediaFormat.videos) }
         }
         .fixedSize()
-        .help("M4A は、YouTube の音声を変換せずに保存します")
+        .help("M4A は、YouTube の音声を変換せずに保存します。動画は、iPod にコピーするときに iPod 用に変換します")
+    }
+
+    private func formatChoices(_ formats: [MediaFormat]) -> some View {
+        ForEach(formats) { format in
+            Text(format.name).tag(format)
+        }
     }
 
     @ViewBuilder private var actionButtons: some View {
         if !finishedItems.isEmpty {
-            Button("済んだ曲を一覧から消す") { downloads.remove(finishedItems) }
+            Button("済んだものを一覧から消す") { downloads.remove(finishedItems) }
         }
-        Button(readyItems.isEmpty ? "ダウンロード" : "\(readyItems.count) 曲をダウンロード") { downloads.start(readyItems) }
+        Button(readyItems.isEmpty ? "ダウンロード" : "\(downloads.format.counted(readyItems.count))をダウンロード") { downloads.start(readyItems) }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.return)
             .disabled(readyItems.isEmpty)
@@ -164,8 +171,14 @@ struct DownloadsView: View {
 
 private struct DownloadRow: View {
     let item: DownloadItem
+    let format: MediaFormat
     let retry: () -> Void
     let check: () -> Void
+
+    /// 動画として取り込めるか。Spotify の曲は、曲としてだけ取り込める。
+    private var isVideo: Bool { format.isVideo && item.spotify == nil }
+
+    private var details: [String] { isVideo ? [item.video?.channel ?? ""] : [item.tags.artist, item.tags.album] }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -176,8 +189,8 @@ private struct DownloadRow: View {
             }
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.tags.title)
-                Text([item.tags.artist, item.tags.album].filter { !$0.isEmpty }.joined(separator: " — "))
+                Text(isVideo ? item.videoTitle : item.tags.title)
+                Text(details.filter { !$0.isEmpty }.joined(separator: " — "))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 if case .failed(let reason) = item.state {

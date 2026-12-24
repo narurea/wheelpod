@@ -1,22 +1,25 @@
 import Foundation
 
-/// 曲1つのダウンロード。
-nonisolated struct SongDownload: Sendable {
+/// 曲か動画1つのダウンロード。
+nonisolated struct MediaDownload: Sendable {
     let video: VideoInfo
+    /// 曲名など。動画では、題名だけを使う。
     let tags: SongTags
-    let format: SongFormat
+    let format: MediaFormat
     let library: Place
     /// 動画の画像の代わりに付けるジャケット。
     var cover: URL?
 
-    /// できた曲を置く場所。
+    /// できた曲や動画を置く場所。
     var destination: URL {
-        tags.location(withExtension: format.fileExtension).reduce(library.musicFolder) { $0.appending(component: $1) }
+        format.isVideo
+            ? library.videoFolder.appending(component: tags.videoFileName(withExtension: format.fileExtension))
+            : tags.location(withExtension: format.fileExtension).reduce(library.musicFolder) { $0.appending(component: $1) }
     }
 
-    /// アルバムのフォルダに置くジャケット。アルバム名がなければ `nil`。
+    /// アルバムのフォルダに置くジャケット。アルバム名がないときと、動画では `nil`。
     var folderCover: URL? {
-        tags.album.isEmpty ? nil : destination.deletingLastPathComponent().appending(component: "cover.jpg")
+        tags.album.isEmpty || format.isVideo ? nil : destination.deletingLastPathComponent().appending(component: "cover.jpg")
     }
 
     /// ダウンロードして、曲名などとジャケットを付け、ライブラリに置く。
@@ -42,6 +45,10 @@ nonisolated struct SongDownload: Sendable {
         let codec = try await download(to: folder, with: tools, progress: updates)
         updates.yield(nil)
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        if format.isVideo {
+            try await finishVideo(files, codec: codec, in: folder, with: tools, replacingExisting: replacingExisting)
+            return false
+        }
         guard let audio = files.first(where: { $0.hasPrefix("audio.") }) else {
             throw FileProblem(name: tags.title, reason: "音声をダウンロードできませんでした。")
         }
@@ -68,9 +75,36 @@ nonisolated struct SongDownload: Sendable {
         return lyrics != nil
     }
 
+    /// 別々に届いた映像と音声を1つのファイルにまとめて、ライブラリに置く。映像は変換しない。
+    private func finishVideo(
+        _ files: [String], codec: String, in folder: URL, with tools: Toolbox, replacingExisting: Bool
+    ) async throws {
+        let picture = files.first { $0.hasPrefix("video.") }
+        let sound = files.first { $0.hasPrefix("audio.") }
+        // 映像か音声かが分からないものは「audio」になっている
+        guard let main = picture ?? sound else {
+            throw FileProblem(name: tags.title, reason: "動画をダウンロードできませんでした。")
+        }
+        let result = folder.appending(component: "result." + format.fileExtension)
+        var arguments = ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", main]
+        if picture != nil, let sound {
+            arguments += ["-i", sound, "-map", "0:V:0", "-map", "1:a:0"]
+        } else {
+            arguments += ["-map", "0:V:0", "-map", "0:a:0?"]
+        }
+        arguments += ["-c:v", "copy"] + format.conversion(from: codec) + ["-map_metadata", "-1", "-metadata", "title=\(tags.title)"]
+        arguments += ["-movflags", "+faststart", "-f", "mp4", result.lastPathComponent]
+        do {
+            try await ToolRun.run(tools.ffmpeg, arguments, in: folder)
+        } catch let failure as ToolRun.Failure {
+            throw FileProblem(name: tags.title, reason: "動画のファイルを作れませんでした。\(failure.lastLine)")
+        }
+        try place(result, cover: nil, replacingExisting: replacingExisting)
+    }
+
     /// `cover` を取得する。取得できなければ `nil`。
     private func downloadCover() async -> Data? {
-        guard let cover,
+        guard !format.isVideo, let cover,
               let (data, status, _) = try? await URLSession.shared.patientData(for: URLRequest(url: cover, timeoutInterval: 20)),
               status == 200
         else { return nil }
@@ -79,11 +113,11 @@ nonisolated struct SongDownload: Sendable {
 
     /// 歌詞を探す。見つからないときや、もうあるときは `nil`。
     private func findLyrics(with search: LyricsSearch) async -> Lyrics? {
-        guard LyricsFile.files(of: destination).isEmpty else { return nil }
+        guard !format.isVideo, LyricsFile.files(of: destination).isEmpty else { return nil }
         return try? await search.find(tags, duration: video.duration)
     }
 
-    /// 音声を「audio.拡張子」に、画像を「thumbnail.拡張子」に保存する。
+    /// 音声を「audio.拡張子」に、映像を「video.拡張子」に、画像を「thumbnail.拡張子」に保存する。
     /// - Returns: 音声の種類。
     private func download(
         to folder: URL, with tools: Toolbox, progress updates: AsyncStream<Double?>.Continuation
@@ -93,20 +127,28 @@ nonisolated struct SongDownload: Sendable {
         var codec = ""
         let arguments = [
             "--load-info-json", info.lastPathComponent,
-            "--format", format.source, "--fixup", "never", "--write-thumbnail",
-            "--output", "audio.%(ext)s", "--output", "thumbnail:thumbnail.%(ext)s",
+            "--format", format.source, "--fixup", "never",
+            "--output", format.isVideo ? "%(height&video|audio)s.%(ext)s" : "audio.%(ext)s",
             "--quiet", "--progress", "--newline", "--progress-template",
-            "download:progress %(progress.downloaded_bytes)s %(progress.total_bytes,progress.total_bytes_estimate)s",
+            "download:progress %(progress.downloaded_bytes)s %(progress.total_bytes,progress.total_bytes_estimate)s"
+                + " %(info.vcodec)s %(info.acodec)s",
             "--print", "after_move:codec %(acodec)s",
-        ]
+        ] + (format.isVideo ? [] : ["--write-thumbnail", "--output", "thumbnail:thumbnail.%(ext)s"])
         do {
             try await tools.runYTDLP(arguments, in: folder) { line in
                 let words = String(decoding: line, as: UTF8.self).split(separator: " ")
                 switch words.first {
-                case "progress" where words.count == 3:
+                case "progress" where words.count == 5:
                     guard let done = Double(words[1]), let total = Double(words[2]), total > 0 else { return }
-                    updates.yield(min(1, done / total))
-                case "codec" where words.count == 2:
+                    let fraction = min(1, done / total)
+                    // 動画では、映像のあとに音声が届くことがある。大きさは、ほとんどが映像
+                    switch (format.isVideo, words[3], words[4]) {
+                    case (true, "none", _): updates.yield(0.9 + fraction * 0.1)
+                    case (true, _, "none"): updates.yield(fraction * 0.9)
+                    default: updates.yield(fraction)
+                    }
+                // 映像だけのファイルでは「none」になる
+                case "codec" where words.count == 2 && words[1] != "none":
                     codec = String(words[1])
                 default:
                     break
@@ -140,6 +182,7 @@ nonisolated struct SongDownload: Sendable {
         switch format {
         case .m4a: arguments += ["-movflags", "+faststart", "-f", "ipod"]
         case .mp3At320, .mp3At192, .mp3At128: arguments += ["-id3v2_version", "3", "-f", "mp3"]
+        case .mp4: break
         }
         // MP3 では、これが画像の種類（表のジャケット）になる
         if cover != nil { arguments += ["-metadata:s:v:0", "comment=Cover (front)"] }
@@ -152,7 +195,7 @@ nonisolated struct SongDownload: Sendable {
         )
         if FileItem(url: destination) != nil {
             guard replacingExisting else {
-                throw FileProblem(name: tags.title, reason: "ライブラリに、同じ名前の曲があります。")
+                throw FileProblem(name: tags.title, reason: "ライブラリに、同じ名前の\(format.noun)があります。")
             }
             try FileManager.default.trashItem(at: destination, resultingItemURL: nil)
         }

@@ -108,7 +108,7 @@ struct FileBrowserView<Header: View>: View {
         ContentUnavailableView(
             "まだ何も入っていません",
             systemImage: "music.note",
-            description: Text("曲の入ったフォルダを Finder からドラッグすると、ここにコピーします。")
+            description: Text("曲や動画を Finder からドラッグすると、ここにコピーします。")
         )
         // 一覧が、ドラッグしたものを受け取れるようにする
         .allowsHitTesting(false)

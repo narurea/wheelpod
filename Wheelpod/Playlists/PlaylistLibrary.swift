@@ -205,7 +205,7 @@ final class PlaylistLibrary {
         } else if let source {
             browser.mirror(urls, from: source, then: insert)
         } else {
-            browser.add(urls, into: place.musicFolder, then: insert)
+            browser.add(urls, then: insert)
         }
     }
 

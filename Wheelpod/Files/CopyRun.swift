@@ -9,7 +9,14 @@ nonisolated struct CopyProgress: Sendable {
     var number = 0
     let fileCount: Int
     var copiedBytes: Int64 = 0
+    /// 動画を iPod 用に変換している間の、どこまで進んだか（0〜1）。
+    var conversion: Double?
     let totalBytes: Int64
+
+    /// 全体のどこまで進んだか（0〜1）。分からなければ `nil`。
+    var fraction: Double? {
+        totalBytes > 0 ? min(1, Double(copiedBytes) / Double(totalBytes)) : nil
+    }
 }
 
 nonisolated struct CopyResult: Sendable {
@@ -19,6 +26,8 @@ nonisolated struct CopyResult: Sendable {
     }
 
     var copiedCount = 0
+    /// コピーしたもののうち、動画の数。
+    var copiedVideoCount = 0
     /// 同じファイルがすでにあった数。
     let unchangedCount: Int
     /// 中身の違うファイルを、置き換えずに残した数。
@@ -32,8 +41,11 @@ nonisolated extension CopyPlan {
     /// 調べたとおりにコピーする。
     ///
     /// 途中で止まっても壊れたファイルを残さないように、見えないフォルダに最後まで書き込んでから、本来の場所に移す。
+    /// - Parameter ffmpeg: 動画の変換に使う。
     @concurrent
-    func run(replacingConflicts: Bool, progress updates: AsyncStream<CopyProgress>.Continuation) async -> CopyResult {
+    func run(
+        replacingConflicts: Bool, ffmpeg: URL, progress updates: AsyncStream<CopyProgress>.Continuation
+    ) async -> CopyResult {
         defer { updates.finish() }
         let files = replacingConflicts ? newFiles + conflicts : newFiles
         var result = CopyResult(
@@ -41,7 +53,7 @@ nonisolated extension CopyPlan {
         )
         guard !files.isEmpty || !folders.isEmpty else { return result }
 
-        var progress = CopyProgress(fileCount: files.count, totalBytes: files.reduce(0) { $0 + $1.item.size })
+        var progress = CopyProgress(fileCount: files.count, totalBytes: files.reduce(0) { $0 + $1.size })
         if let message = shortageMessage(for: files) {
             result.interruption = .failed(message)
             return result
@@ -56,17 +68,40 @@ nonisolated extension CopyPlan {
         }
         defer { writer.finish() }
 
+        // 動画は、Mac で変換してからコピーする
+        let conversionFolder = URL.temporaryDirectory.appending(component: "Wheelpod-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: conversionFolder) }
+
         for file in files {
             let copiedBefore = progress.copiedBytes
             progress.name = file.item.name
             progress.number += 1
             updates.yield(progress)
             do {
-                try writer.copy(file) { count in
-                    progress.copiedBytes += Int64(count)
+                var item = file.item
+                // 変換とコピーで、だいたい半分ずつ進むことにする
+                var copyShare = 1.0
+                if let conversion = file.conversion {
+                    copyShare = 0.5
+                    progress.conversion = 0
+                    updates.yield(progress)
+                    defer { progress.conversion = nil }
+                    try FileManager.default.createDirectory(at: conversionFolder, withIntermediateDirectories: true)
+                    item = try await conversion.run(item, in: conversionFolder, with: ffmpeg) { [progress] fraction in
+                        var progress = progress
+                        progress.conversion = fraction
+                        progress.copiedBytes += Int64(Double(file.size) * fraction / 2)
+                        updates.yield(progress)
+                    }
+                    progress.copiedBytes += file.size / 2
+                }
+                let share = copyShare * Double(file.size) / Double(max(1, item.size))
+                try writer.copy(item, to: file) { count in
+                    progress.copiedBytes += Int64(Double(count) * share)
                     updates.yield(progress)
                 }
                 result.copiedCount += 1
+                if VideoFile.isVideo(file.destination) { result.copiedVideoCount += 1 }
             } catch is CancellationError {
                 result.interruption = .cancelled
                 return result
@@ -77,7 +112,7 @@ nonisolated extension CopyPlan {
                     return result
                 }
             }
-            progress.copiedBytes = copiedBefore + file.item.size
+            progress.copiedBytes = copiedBefore + file.size
         }
 
         for (old, new) in outdatedLyrics where FileItem(url: new) != nil {
@@ -119,7 +154,7 @@ nonisolated extension CopyPlan {
         var used: Int64 = 0
         var needed: Int64 = 0
         for file in files {
-            used += file.item.size + margin
+            used += file.size + margin
             needed = max(needed, used)
             // iPod で置き換えるファイルは、新しいファイルを書き終えると消えて、そのぶん空く
             if destination.kind == .device, let replacedSize = file.replacedSize {
@@ -158,11 +193,12 @@ nonisolated private struct CopyWriter {
         place.flush()
     }
 
-    mutating func copy(_ file: CopyPlan.File, onWrite: (Int) -> Void) throws {
+    /// - Parameter item: 書き込む中身。変換した動画なら、`file.item` とは違う。
+    mutating func copy(_ item: FileItem, to file: CopyPlan.File, onWrite: (Int) -> Void) throws {
         try makeFolders(upTo: file.destination.deletingLastPathComponent())
         let staged = staging.appending(component: "file")
 
-        let input = try Self.reading { try FileDescriptor.open(FilePath(file.item.url.path), .readOnly) }
+        let input = try Self.reading { try FileDescriptor.open(FilePath(item.url.path), .readOnly) }
         defer { try? input.close() }
         let output = try Self.writing {
             try FileDescriptor.open(
@@ -171,7 +207,7 @@ nonisolated private struct CopyWriter {
             )
         }
         do {
-            try copyContents(of: file.item, from: input, to: output, onWrite: onWrite)
+            try copyContents(of: item, from: input, to: output, onWrite: onWrite)
         } catch {
             try? output.close()
             throw error
@@ -231,6 +267,7 @@ nonisolated private struct CopyWriter {
         case Failure.reading(let errno): "読み込めませんでした。\(errno.explanation)"
         case Failure.writing(let errno): "書き込めませんでした。\(errno.explanation)"
         case Failure.sourceChanged: "コピーの途中で、元のファイルが変わりました。"
+        case let problem as FileProblem: problem.reason
         default: error.localizedDescription
         }
     }

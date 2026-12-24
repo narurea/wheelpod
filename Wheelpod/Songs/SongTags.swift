@@ -17,6 +17,8 @@ nonisolated extension SongTags {
     /// 「/Music/アーティスト/アルバム/曲名.m4a」が、Rockbox で開ける長さに必ず収まるように決めている。
     private static let maxFolderLength = 72
     private static let maxFileLength = 100
+    /// 動画は `Videos` のすぐ下に置くので、長くてもよい。
+    private static let maxVideoFileLength = 200
 
     /// アルバムをまとめるアーティスト。
     var groupingArtist: String { albumArtist.isEmpty ? artist : albumArtist }
@@ -38,6 +40,11 @@ nonisolated extension SongTags {
         let number = Int(track.prefix { $0.isWholeNumber }).map { ($0 < 10 ? "0" : "") + "\($0) " } ?? ""
         return folders.map { Self.fileName(from: $0, maxLength: Self.maxFolderLength) }
             + [Self.fileName(from: number + title, maxLength: Self.maxFileLength) + "." + fileExtension]
+    }
+
+    /// `Videos` の中での名前。
+    func videoFileName(withExtension fileExtension: String) -> String {
+        Self.fileName(from: title, maxLength: Self.maxVideoFileLength) + "." + fileExtension
     }
 
     private static func fileName(from name: String, maxLength: Int) -> String {

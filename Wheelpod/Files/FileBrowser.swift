@@ -25,6 +25,8 @@ final class FileBrowser {
     /// 名前や場所を変えたときに呼ぶ。
     @ObservationIgnored var onMove: ([(from: URL, to: URL)]) -> Void = { _ in }
     @ObservationIgnored var lyricsSearch = LyricsSearch()
+    /// 使うツール。途中で更新することがあるので、使うたびに調べる。
+    @ObservationIgnored var tools: () -> Toolbox = { .current }
     let player: Player
     private let work: WorkQueue
 
@@ -95,10 +97,13 @@ final class FileBrowser {
 
     // MARK: - 再生
 
-    /// 曲か、フォルダの最初の曲から再生する。
+    /// 曲か、フォルダの最初の曲から再生する。動画は、ほかのアプリで開く。
     func play(_ item: FileItem) {
         if SongOrder.isSong(item) {
             player.play(item, in: place)
+        } else if !item.isFolder, VideoFile.isVideo(item.url) {
+            guard !NSWorkspace.shared.open(item.url) else { return }
+            Task { await ask("「\(item.name)」を開けませんでした", "この動画を開けるアプリがありません。", buttons: ["OK"]) }
         } else if item.isFolder {
             Task {
                 if let song = await SongOrder.firstSong(in: item.url) { player.play(song, in: place) }
@@ -337,9 +342,10 @@ final class FileBrowser {
         }
     }
 
-    /// 音楽を入れるフォルダ。FAT32 では大文字と小文字を区別しないので、「MUSIC」なども含める。
-    var musicFolder: FileNode? {
-        let name = place.musicFolder.lastPathComponent
+    /// どのフォルダにも重ねずに落としたときに、入れるフォルダ。FAT32 では大文字と小文字を区別しないので、「MUSIC」なども含める。
+    func defaultFolder(for urls: [URL]) -> FileNode? {
+        let names = Set(urls.map { place.defaultFolder(for: $0).lastPathComponent })
+        guard names.count == 1, let name = names.first else { return nil }
         return root.children?.first { $0.item.isFolder && $0.item.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
@@ -351,6 +357,11 @@ final class FileBrowser {
         copy(urls.map { CopySource(url: $0, folder: folder) }, then: followUp)
     }
 
+    /// 曲は `Music` に、動画は `Videos` にコピーする。
+    func add(_ urls: [URL], then followUp: CopyFollowUp? = nil) {
+        copy(urls.map { CopySource(url: $0, folder: place.defaultFolder(for: $0)) }, then: followUp)
+    }
+
     /// ほかの場所にあるものを、同じ階層にコピーする。
     func mirror(_ urls: [URL], from other: Place, then followUp: CopyFollowUp? = nil) {
         copy(CopySource.mirroring(urls, from: other, to: place), then: followUp)
@@ -359,9 +370,10 @@ final class FileBrowser {
     private func copy(_ sources: [CopySource], then followUp: CopyFollowUp?) {
         guard !sources.isEmpty else { return }
         work.add(place.kind == .library ? "Mac のライブラリにコピーしています" : "iPod にコピーしています") { [self] work in
+            let ffmpeg = tools().ffmpeg
             let plan: CopyPlan
             do {
-                plan = try await Self.makePlan(copying: sources, to: place)
+                plan = try await Self.makePlan(copying: sources, to: place, ffmpeg: ffmpeg)
             } catch is CancellationError {
                 return nil
             } catch {
@@ -383,7 +395,7 @@ final class FileBrowser {
             }
 
             let (updates, continuation) = AsyncStream.makeStream(of: CopyProgress.self, bufferingPolicy: .bufferingNewest(1))
-            async let running = plan.run(replacingConflicts: replacesConflicts, progress: continuation)
+            async let running = plan.run(replacingConflicts: replacesConflicts, ffmpeg: ffmpeg, progress: continuation)
             for await progress in updates {
                 show(progress, in: work)
             }
@@ -399,16 +411,17 @@ final class FileBrowser {
     }
 
     @concurrent
-    private static func makePlan(copying sources: [CopySource], to place: Place) async throws -> CopyPlan {
+    private static func makePlan(copying sources: [CopySource], to place: Place, ffmpeg: URL) async throws -> CopyPlan {
         try place.prepare()
-        return try CopyPlan(copying: sources, to: place)
+        return try await CopyPlan(copying: sources, to: place).measuringVideos(with: ffmpeg)
     }
 
     private func show(_ progress: CopyProgress, in work: Work) {
         let copied = progress.copiedBytes.formatted(.byteCount(style: .file))
         let total = progress.totalBytes.formatted(.byteCount(style: .file))
-        work.detail = "\(progress.number) / \(progress.fileCount) 個・\(copied) / \(total)・\(progress.name)"
-        work.fraction = progress.totalBytes > 0 ? min(1, Double(progress.copiedBytes) / Double(progress.totalBytes)) : nil
+        let state = progress.conversion.map { "iPod 用に変換しています \($0.formatted(.percent.precision(.fractionLength(0))))" }
+        work.detail = "\(progress.number) / \(progress.fileCount) 個・\(state ?? "\(copied) / \(total)")・\(progress.name)"
+        work.fraction = progress.fraction
     }
 
     private func report(on result: CopyResult) -> WorkReport {
@@ -437,8 +450,9 @@ final class FileBrowser {
         if !result.problems.isEmpty {
             notes.append("\(result.problems.count) 個はコピーできませんでした。")
         }
-        if place.kind == .device, result.copiedCount > 0 {
-            notes.append(Self.databaseHint)
+        if place.kind == .device {
+            if result.copiedCount > result.copiedVideoCount { notes.append(Self.databaseHint) }
+            if result.copiedVideoCount > 0 { notes.append("動画は、iPod の「ファイル」から選ぶと見られます。") }
         }
         return WorkReport(
             title: title,

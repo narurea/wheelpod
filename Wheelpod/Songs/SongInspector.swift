@@ -125,7 +125,7 @@ struct SongInspector: View {
                 if let info {
                     if SongFile.canEdit(file.url) {
                         Button("編集…", systemImage: "pencil") { editing = Editing(file: file, info: info) }
-                    } else {
+                    } else if !VideoFile.isVideo(file.url) {
                         Text("曲名などを変えられるのは、MP3 と M4A の曲です。")
                             .font(.caption)
                             .foregroundStyle(.secondary)

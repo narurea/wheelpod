@@ -24,6 +24,11 @@ nonisolated struct CopyPlan: Sendable {
         let destination: URL
         /// 置き換えるファイルの大きさ。新しくコピーするときは `nil`。
         var replacedSize: Int64?
+        /// iPod 用に変換してからコピーする動画なら、その変換。
+        var conversion: VideoConversion?
+
+        /// コピー先での大きさ。変換するものは、見込みの大きさ。
+        var size: Int64 { conversion?.estimatedSize ?? item.size }
     }
 
     /// FAT32 に置けるファイルの大きさ。
@@ -77,9 +82,30 @@ nonisolated struct CopyPlan: Sendable {
         }
     }
 
+    /// 変換する動画の長さを調べて、変換したあとの大きさを見積もる。
+    @concurrent
+    func measuringVideos(with ffmpeg: URL) async throws -> CopyPlan {
+        var plan = self
+        for list in [\CopyPlan.newFiles, \.conflicts] {
+            for (index, file) in self[keyPath: list].enumerated() where file.conversion != nil {
+                try Task.checkCancellation()
+                plan[keyPath: list][index].conversion = try await .measuring(file.item.url, with: ffmpeg)
+            }
+        }
+        return plan
+    }
+
+    /// Mac に元の動画を残して、iPod には変換したものを入れる。
+    private func needsConversion(_ item: FileItem) -> Bool {
+        destination.kind == .device && !item.isFolder && VideoFile.needsConversion(item.url)
+    }
+
     private mutating func add(_ item: FileItem, to folder: URL) throws {
         try Task.checkCancellation()
-        let target = folder.appending(component: PortableName.make(from: item.name))
+        var target = folder.appending(component: PortableName.make(from: item.name))
+        if needsConversion(item) {
+            target = target.deletingPathExtension().appendingPathExtension(VideoConversion.fileExtension)
+        }
         guard destination.canOpen(target) else {
             problems.append(FileProblem(name: item.name, reason: Place.tooLongMessage))
             return
@@ -123,14 +149,20 @@ nonisolated struct CopyPlan: Sendable {
             problems.append(FileProblem(name: item.name, reason: "同じ名前になるファイルが、ほかにもあります。"))
             return
         }
-        guard destination.kind == .library || item.size <= Self.maxFAT32FileSize else {
+        let conversion = needsConversion(item) ? VideoConversion() : nil
+        guard destination.kind == .library || conversion != nil || item.size <= Self.maxFAT32FileSize else {
             problems.append(FileProblem(name: item.name, reason: "4 GB 以上のファイルは、iPod に入れられません。"))
             return
         }
 
+        if let original = original(of: item, at: target) {
+            targets.append(original)
+            unchangedCount += 1
+            return
+        }
         targets.append(target)
         guard let existing = FileItem(url: target) else {
-            newFiles.append(File(item: item, destination: target))
+            newFiles.append(File(item: item, destination: target, conversion: conversion))
             // 時刻のある歌詞とない歌詞では、ファイルの形式が違う。両方あると、Rockbox は古い方を読むことがある
             if let other = LyricsFile.alternative(to: item.url), FileItem(url: other) == nil {
                 let old = LyricsFile.sibling(of: target, withExtension: other.pathExtension)
@@ -140,11 +172,23 @@ nonisolated struct CopyPlan: Sendable {
         }
         if existing.isFolder {
             problems.append(FileProblem(name: item.name, reason: "コピー先に、同じ名前のフォルダがあります。"))
-        } else if existing.size == item.size, abs(existing.modified.timeIntervalSince(item.modified)) <= 2 {
-            // FAT32 の時刻は2秒単位なので、そのぶんのずれは同じとみなす
+        } else if conversion != nil || existing.size == item.size, Self.hasSameTime(existing, item) {
             unchangedCount += 1
         } else {
-            conflicts.append(File(item: item, destination: target, replacedSize: existing.size))
+            conflicts.append(File(item: item, destination: target, replacedSize: existing.size, conversion: conversion))
         }
+    }
+
+    /// iPod 用に変換した動画をライブラリに戻そうとしているときの、もうある元の動画。
+    private func original(of item: FileItem, at target: URL) -> URL? {
+        guard destination.kind == .library, item.url.pathExtension.lowercased() == VideoConversion.fileExtension else { return nil }
+        return VideoFile.convertibleExtensions.lazy
+            .map { target.deletingPathExtension().appendingPathExtension($0) }
+            .first { url in FileItem(url: url).map { Self.hasSameTime($0, item) } ?? false }
+    }
+
+    /// FAT32 の時刻は2秒単位なので、そのぶんのずれは同じとみなす。
+    private static func hasSameTime(_ first: FileItem, _ second: FileItem) -> Bool {
+        abs(first.modified.timeIntervalSince(second.modified)) <= 2
     }
 }

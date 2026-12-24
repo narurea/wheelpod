@@ -68,7 +68,7 @@ nonisolated enum SongFile {
     private static func replace(_ files: [(new: URL, old: URL)], in place: Place) async throws {
         let plan = CopyPlan(replacing: files, in: place)
         let (_, progress) = AsyncStream.makeStream(of: CopyProgress.self, bufferingPolicy: .bufferingNewest(1))
-        let result = await plan.run(replacingConflicts: true, progress: progress)
+        let result = await plan.run(replacingConflicts: true, ffmpeg: Toolbox.current.ffmpeg, progress: progress)
         guard result.copiedCount < files.count else { return }
         var reason = result.problems.first?.reason ?? "書き込めませんでした。"
         if case .failed(let message) = result.interruption { reason = message }
