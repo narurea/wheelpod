@@ -23,11 +23,14 @@ final class DeviceMonitor {
     private(set) var devices: [ConnectedDevice] = []
 
     private let work: WorkQueue
+    private let find: @Sendable () -> [Device]
     @ObservationIgnored private var observation: AnyCancellable?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
-    init(work: WorkQueue) {
+    /// - Parameter find: つながっている iPod を探す。
+    init(work: WorkQueue, find: @escaping @Sendable () -> [Device] = Device.connected) {
         self.work = work
+        self.find = find
         let center = NSWorkspace.shared.notificationCenter
         observation = Publishers.MergeMany(
             [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification]
@@ -41,7 +44,7 @@ final class DeviceMonitor {
     func refresh() {
         refreshTask?.cancel()
         refreshTask = Task {
-            let found = await Self.findDevices()
+            let found = await Self.findDevices(with: find)
             guard !Task.isCancelled else { return }
             devices = found.map { info in
                 guard let device = devices.first(where: { $0.id == info.url }) else { return connect(info) }
@@ -58,8 +61,8 @@ final class DeviceMonitor {
     }
 
     @concurrent
-    private static func findDevices() async -> [Device] {
-        Device.connected()
+    private static func findDevices(with find: @Sendable () -> [Device]) async -> [Device] {
+        find()
     }
 
     func eject(_ device: ConnectedDevice) async {

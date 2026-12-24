@@ -134,7 +134,7 @@ final class DownloadList {
     }
 
     /// 一覧に加える。すでにあれば、それを返す。
-    private func insert(_ video: VideoInfo) -> DownloadItem {
+    @discardableResult func insert(_ video: VideoInfo) -> DownloadItem {
         // 済んだ曲は、形式などを変えて取り込み直せるように、新しいものと入れ替える
         items.removeAll { $0.video.id == video.id && $0.finished != nil }
         if let existing = items.first(where: { $0.video.id == video.id }) { return existing }

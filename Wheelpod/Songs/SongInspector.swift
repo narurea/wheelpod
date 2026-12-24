@@ -15,7 +15,8 @@ private struct InfoPanel<Panel: View>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .inspector(isPresented: $isPresented) {
-                panel.inspectorColumnWidth(min: 220, ideal: 260, max: 400)
+                // これより広くできると、ウインドウを小さくしたときに、右にはみ出す
+                panel.inspectorColumnWidth(min: 220, ideal: 240, max: 320)
             }
             .toolbar {
                 ToolbarSpacer(.fixed)

@@ -11,15 +11,21 @@ nonisolated enum SidebarItem: Hashable {
 struct ContentView: View {
     let app: AppModel
 
-    @State private var selection: SidebarItem? = .library
+    @State var selection: SidebarItem? = .library
 
     var body: some View {
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210)
         } detail: {
-            detail
-                .safeAreaInset(edge: .bottom, spacing: 0) { WorkStatusBar(queues: app.queues) }
+            // `safeAreaInset` だと、情報欄のある画面に重なって、下のボタンや一覧の終わりが隠れる
+            VStack(spacing: 0) {
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                WorkStatusBar(queues: app.queues)
+            }
+            // 中身に任せると、長い文が出たときなどに、ウインドウがひとりでに画面より大きくなる
+            .frame(minWidth: 520, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity)
         }
         .onChange(of: app.devices.devices.map(\.id)) { _, connected in
             switch selection {
@@ -72,7 +78,7 @@ struct ContentView: View {
                     .id(id)
             }
         case .library:
-            FileBrowserView(browser: app.library.browser, copyTargets: app.copyTargets(from: app.library.browser))
+            FileBrowserView(browser: app.library.browser, copyTargets: app.copyTargets(from: app.library.browser)) {}
                 .id(app.library.folder)
                 .navigationTitle("ライブラリ")
         case .playlists:

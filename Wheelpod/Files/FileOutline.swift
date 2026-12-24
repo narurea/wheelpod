@@ -27,9 +27,10 @@ final class FileOutlineController: NSObject {
 
         var identifier: NSUserInterfaceItemIdentifier { .init(rawValue) }
 
+        /// 名前の列は、これより広いところでは、ウインドウに合わせて広がる。
         var width: CGFloat {
             switch self {
-            case .name: 360
+            case .name: 160
             case .modified: 140
             case .size: 80
             }
@@ -52,6 +53,8 @@ final class FileOutlineController: NSObject {
             let tableColumn = NSTableColumn(identifier: column.identifier)
             tableColumn.title = column.rawValue
             tableColumn.width = column.width
+            // 狭いウインドウでも、名前が読めるようにする。入り切らない列は、横にスクロールして見る
+            if column == .name { tableColumn.minWidth = column.width }
             outlineView.addTableColumn(tableColumn)
         }
         outlineView.outlineTableColumn = outlineView.tableColumns.first
@@ -74,6 +77,8 @@ final class FileOutlineController: NSObject {
 
         scrollView.documentView = outlineView
         scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = true
+        scrollView.autohidesScrollers = true
 
         browser.outline = self
         reload(browser.root)

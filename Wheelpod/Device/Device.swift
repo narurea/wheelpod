@@ -8,7 +8,9 @@ nonisolated struct Device: Hashable, Sendable {
     let rockbox: Rockbox?
     let capacity: Int64
     let available: Int64
+}
 
+nonisolated extension Device {
     /// Rockbox の入った iPod でなければ `nil`。
     ///
     /// アクセス許可がまだ決まっていないと、macOS が確認の画面を出し、答えるまで戻らない。

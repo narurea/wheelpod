@@ -23,11 +23,17 @@
 		5C2F9A7E41B04D8A8E63F0B2 /* Exceptions for "Wheelpod" folder in "WheelpodTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppModel.swift,
+				ContentView.swift,
 				Device/Device.swift,
+				Device/DeviceMonitor.swift,
+				Device/DeviceView.swift,
 				Downloads/DownloadList.swift,
 				Downloads/DownloadProblem.swift,
+				Downloads/DownloadsView.swift,
 				Downloads/LinkReader.swift,
 				Downloads/SongDownload.swift,
+				Downloads/TagEditor.swift,
 				Downloads/VideoInfo.swift,
 				Files/CopyPlan.swift,
 				Files/CopyRun.swift,
@@ -46,11 +52,13 @@
 				Songs/SongInfo.swift,
 				Songs/SongInspector.swift,
 				Songs/SongTags.swift,
+				Tools/DownloaderUpdater.swift,
 				Tools/Toolbox.swift,
 				Tools/ToolRun.swift,
 				Tools/YTDLPRelease.swift,
 				Work/Prompt.swift,
 				Work/WorkQueue.swift,
+				Work/WorkStatusBar.swift,
 			);
 			target = 6D80B3C2A95E47F1B7D4E8C3 /* WheelpodTests */;
 		};

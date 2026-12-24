@@ -1,0 +1,138 @@
+import SwiftUI
+import Testing
+
+/// `AppModel` が使う、更新の仕組みの代わり。
+final class AppUpdater {
+    init(waitingFor queues: [WorkQueue]) {}
+}
+
+/// ウインドウの大きさを変えても、中身が隠れないことを確かめる。ウインドウは画面に出さない。
+@Suite(.serialized, .timeLimit(.minutes(1)))
+final class WindowTests {
+    nonisolated enum Screen: CaseIterable {
+        case device, lockedDevice, noDevice, library, playlists, downloads
+
+        var hasInfoPanel: Bool { [.device, .library, .downloads].contains(self) }
+    }
+
+    private let folder = URL.temporaryDirectory.appending(component: "WheelpodTests-\(UUID().uuidString)")
+
+    init() throws {
+        _ = NSApplication.shared
+        for path in ["iPod/Music", "Library/Music"] {
+            try FileManager.default.createDirectory(at: folder.appending(path: path), withIntermediateDirectories: true)
+        }
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    @Test(arguments: Screen.allCases)
+    func 作業の結果がたまっても_中身が隠れない(_ screen: Screen) async throws {
+        let app = try await makeApp(for: screen)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: ContentView(app: app, selection: item(for: screen))))
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        try await resize(window, to: NSSize(width: 1000, height: 640))
+        let size = window.frame.size
+        // 情報欄のある画面では、中身と情報欄の分割。上端から始まらないと、タイトルバーの背景が一覧に重なる
+        let pane = try #require(splitViews(in: window).last)
+        let paneHeight = pane.frame.height
+        #expect(paneHeight == window.contentView?.frame.height)
+
+        // 長い文が出ても、ひとりでに大きくならず、下の欄が中身に重ならない
+        showWork(in: app)
+        try await settle(window)
+        #expect(window.frame.size == size)
+        #expect(partsOutside(window) == [])
+        if screen.hasInfoPanel { #expect(pane.frame.height < paneHeight) }
+
+        // いちばん小さくする。14 インチの MacBook Pro で、画面の左右に並べられる
+        try await resize(window, to: window.contentMinSize)
+        #expect(window.frame.width <= 744)
+        #expect(partsOutside(window) == [])
+
+        // 左右の欄を広げてから、もう一度小さくする
+        try await resize(window, to: NSSize(width: 1500, height: 860))
+        for (index, split) in splitViews(in: window).enumerated() {
+            split.setPosition(index == 0 ? 400 : split.frame.width - 400, ofDividerAt: 0)
+        }
+        try await settle(window)
+        try await resize(window, to: window.contentMinSize)
+        #expect(partsOutside(window) == [])
+
+        for queue in app.queues { await queue.cancelAll() }
+    }
+
+    // MARK: - 道具
+
+    private func makeApp(for screen: Screen) async throws -> AppModel {
+        let device = Device(
+            url: folder.appending(component: "iPod", directoryHint: .isDirectory), name: "IPOD",
+            rockbox: screen == .lockedDevice ? nil : Rockbox(info: "Target: ipodvideo\nVersion: 4.0"),
+            capacity: 79_000_000_000, available: 31_000_000_000
+        )
+        let devices = screen == .noDevice ? [] : [device]
+        let app = AppModel(libraryFolder: folder.appending(component: "Library"), findDevices: { devices })
+        while app.devices.devices.count < devices.count { try await Task.sleep(for: .milliseconds(10)) }
+        for name in ["とても長い名前の曲とても長い名前の曲とても長い名前の曲", "曲"] {
+            let json = #"{"id": "\#(name)", "title": "だれか - \#(name)", "webpage_url": "https://example.com/"}"#
+            app.downloads.selection = [app.downloads.insert(try #require(VideoInfo(json: Data(json.utf8)))).id]
+        }
+        return app
+    }
+
+    private func item(for screen: Screen) -> SidebarItem {
+        switch screen {
+        case .device, .lockedDevice: .device(folder.appending(component: "iPod", directoryHint: .isDirectory))
+        case .noDevice: .noDevice
+        case .library: .library
+        case .playlists: .playlists
+        case .downloads: .downloads
+        }
+    }
+
+    /// 終わっていない作業と、長い文の結果を、下の欄に出す。
+    private func showWork(in app: AppModel) {
+        let message = String(repeating: "iPod の「データベース」に出すには、iPod で「更新する」を選んでください。", count: 3)
+        for queue in app.queues {
+            queue.add("曲をダウンロードしています") { _ in
+                try? await Task.sleep(for: .seconds(60))
+                return nil
+            }
+            for _ in 1...5 { queue.show(WorkReport(title: "取り込めません", message: message, isWarning: true)) }
+        }
+    }
+
+    private func resize(_ window: NSWindow, to size: NSSize) async throws {
+        window.setContentSize(size)
+        try await settle(window)
+    }
+
+    /// SwiftUI が中身を並べ終わるまで待つ。
+    private func settle(_ window: NSWindow) async throws {
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        window.layoutIfNeeded()
+    }
+
+    private func views(in view: NSView?) -> [NSView] {
+        (view?.subviews ?? []).flatMap { [$0] + views(in: $0) }
+    }
+
+    private func splitViews(in window: NSWindow) -> [NSSplitView] {
+        views(in: window.contentView).compactMap { $0 as? NSSplitView }
+    }
+
+    /// ウインドウの外にはみ出している、欄や一覧。
+    private func partsOutside(_ window: NSWindow) -> [String] {
+        guard let content = window.contentView else { return [] }
+        let visible = content.bounds.insetBy(dx: -1, dy: -1)
+        return views(in: content)
+            .filter { $0 is NSSplitView || $0 is NSScrollView }
+            .map { (view: $0, frame: content.convert($0.bounds, from: $0)) }
+            .filter { !visible.contains($0.frame) }
+            .map { "\(type(of: $0.view)) \($0.frame)" }
+    }
+}

@@ -8,16 +8,29 @@ struct WorkStatusBar: View {
         if queues.contains(where: { $0.isBusy || !$0.reports.isEmpty }) {
             VStack(spacing: 0) {
                 Divider()
-                ForEach(queues) { queue in
-                    ForEach(queue.reports) { report in
-                        ReportRow(report: report) { queue.dismiss(report) }
-                    }
-                    if let current = queue.current {
-                        ProgressRow(work: current, queue: queue)
-                    }
-                }
+                // たまったときに上の画面を隠さないように、高さを抑えて、スクロールできるようにする
+                ScrollView { rows }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .defaultScrollAnchor(.bottom)
+                    .frame(maxHeight: 200)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .background(.bar)
+        }
+    }
+
+    private var rows: some View {
+        VStack(spacing: 0) {
+            ForEach(queues) { queue in
+                ForEach(queue.reports) { report in
+                    ReportRow(report: report) { queue.dismiss(report) }
+                }
+            }
+            ForEach(queues) { queue in
+                if let current = queue.current {
+                    ProgressRow(work: current, queue: queue)
+                }
+            }
         }
     }
 }
@@ -75,7 +88,6 @@ private struct ReportRow: View {
                     Text(message)
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()

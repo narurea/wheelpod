@@ -119,24 +119,40 @@ struct DownloadsView: View {
     // MARK: - 下のボタン
 
     private var actionBar: some View {
-        HStack {
-            Picker("形式", selection: $downloads.format) {
-                ForEach(SongFormat.allCases) { format in
-                    Text(format.name).tag(format)
-                }
+        // 横に入り切らないときは、ボタンの文字が切れないように、縦に並べる
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                formatPicker
+                Spacer(minLength: 0)
+                actionButtons
             }
-            .fixedSize()
-            .help("M4A は、YouTube の音声を変換せずに保存します")
-            Spacer()
-            if !finishedItems.isEmpty {
-                Button("済んだ曲を一覧から消す") { downloads.remove(finishedItems) }
+            VStack(alignment: .trailing) {
+                formatPicker
+                actionButtons
             }
-            Button(readyItems.isEmpty ? "ダウンロード" : "\(readyItems.count) 曲をダウンロード") { downloads.start(readyItems) }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return)
-                .disabled(readyItems.isEmpty)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(12)
+    }
+
+    private var formatPicker: some View {
+        Picker("形式", selection: $downloads.format) {
+            ForEach(SongFormat.allCases) { format in
+                Text(format.name).tag(format)
+            }
+        }
+        .fixedSize()
+        .help("M4A は、YouTube の音声を変換せずに保存します")
+    }
+
+    @ViewBuilder private var actionButtons: some View {
+        if !finishedItems.isEmpty {
+            Button("済んだ曲を一覧から消す") { downloads.remove(finishedItems) }
+        }
+        Button(readyItems.isEmpty ? "ダウンロード" : "\(readyItems.count) 曲をダウンロード") { downloads.start(readyItems) }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.return)
+            .disabled(readyItems.isEmpty)
     }
 }
 

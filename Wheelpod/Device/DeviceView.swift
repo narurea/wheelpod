@@ -8,10 +8,9 @@ struct DeviceView: View {
     var body: some View {
         Group {
             if let rockbox = device.info.rockbox {
-                VStack(spacing: 0) {
+                FileBrowserView(browser: device.browser, copyTargets: app.copyTargets(from: device.browser)) {
                     DeviceHeader(device: device.info, rockbox: rockbox)
                     Divider()
-                    FileBrowserView(browser: device.browser, copyTargets: app.copyTargets(from: device.browser))
                 }
             } else {
                 accessMessage
@@ -46,6 +45,25 @@ private struct DeviceHeader: View {
     let rockbox: Rockbox
 
     var body: some View {
+        // 横に入り切らないときは、名前の下に容量を出す
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                name
+                Spacer(minLength: 0)
+                storage
+                    .frame(width: 200)
+            }
+            VStack(spacing: 12) {
+                name
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                storage
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private var name: some View {
         HStack(spacing: 16) {
             Image(systemName: "ipod")
                 .font(.system(size: 36, weight: .light))
@@ -55,18 +73,17 @@ private struct DeviceHeader: View {
                 Text("Rockbox \(rockbox.version ?? "（バージョン不明）")")
                     .foregroundStyle(.secondary)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                ProgressView(value: Double(device.capacity - device.available), total: Double(max(device.capacity, 1)))
-                    .frame(width: 200)
-                Text("空き \(size(device.available)) / 全体 \(size(device.capacity))")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+    }
+
+    private var storage: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            ProgressView(value: Double(device.capacity - device.available), total: Double(max(device.capacity, 1)))
+            Text("空き \(size(device.available)) / 全体 \(size(device.capacity))")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
     }
 
     private func size(_ bytes: Int64) -> String {

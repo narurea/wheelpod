@@ -9,6 +9,8 @@ struct WheelpodApp: App {
     var body: some Scene {
         Window("Wheelpod", id: "main") {
             ContentView(app: app)
+                // `Window` の緑のボタンは、そのままだと、フルスクリーンではなく拡大になる
+                .windowFullScreenBehavior(.enabled)
         }
         .defaultSize(width: 1000, height: 640)
         .commands {

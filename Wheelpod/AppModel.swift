@@ -11,10 +11,12 @@ final class AppModel {
     let updater: AppUpdater
     let downloaderUpdater = DownloaderUpdater()
 
-    init() {
+    init(
+        libraryFolder: URL = Library.savedFolder, findDevices: @escaping @Sendable () -> [Device] = Device.connected
+    ) {
         work = WorkQueue()
-        library = Library(folder: Library.savedFolder, work: work)
-        devices = DeviceMonitor(work: work)
+        library = Library(folder: libraryFolder, work: work)
+        devices = DeviceMonitor(work: work, find: findDevices)
         downloads = DownloadList(library: library)
         updater = AppUpdater(waitingFor: [work, downloads.queue])
     }

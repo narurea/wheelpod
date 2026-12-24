@@ -34,34 +34,39 @@ struct CopyButton: View {
 }
 
 /// iPod とライブラリで共通の、ファイルの画面。
-struct FileBrowserView: View {
+struct FileBrowserView<Header: View>: View {
     let browser: FileBrowser
     let copyTargets: [CopyTarget]
+    /// 一覧の上に出すもの。この画面の外に置くと、情報欄がウインドウの上端から始まらず、一覧の1行目が薄くなる。
+    @ViewBuilder let header: Header
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .toolbar {
-                ToolbarItemGroup {
-                    Button("新規フォルダ", systemImage: "folder.badge.plus") { browser.createFolder() }
-                        .help("新規フォルダ")
-                    Button("削除", systemImage: "trash") { browser.delete(browser.selection) }
-                        .help("選んだものを削除")
-                        .disabled(browser.selection.isEmpty)
-                }
-                ToolbarSpacer(.fixed)
-                ToolbarItem {
-                    CopyButton(targets: copyTargets, isDisabled: browser.selection.isEmpty) { target in
-                        target.mirror(browser.selection.map(\.item.url), from: browser.place)
-                    }
+        VStack(spacing: 0) {
+            header
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .toolbar {
+            ToolbarItemGroup {
+                Button("新規フォルダ", systemImage: "folder.badge.plus") { browser.createFolder() }
+                    .help("新規フォルダ")
+                Button("削除", systemImage: "trash") { browser.delete(browser.selection) }
+                    .help("選んだものを削除")
+                    .disabled(browser.selection.isEmpty)
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
+                CopyButton(targets: copyTargets, isDisabled: browser.selection.isEmpty) { target in
+                    target.mirror(browser.selection.map(\.item.url), from: browser.place)
                 }
             }
-            .infoPanel { SongInspector(file: selectedFile) }
-            .focusedSceneValue(browser)
-            .task { await browser.refresh() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                Task { await browser.refresh() }
-            }
+        }
+        .infoPanel { SongInspector(file: selectedFile) }
+        .focusedSceneValue(browser)
+        .task { await browser.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await browser.refresh() }
+        }
     }
 
     private var selectedFile: FileItem? {
