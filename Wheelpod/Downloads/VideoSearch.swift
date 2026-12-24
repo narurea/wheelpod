@@ -14,7 +14,7 @@ nonisolated struct VideoSearch: Sendable {
 
     var music = URL(string: "https://music.youtube.com")!
     /// YouTube で探すときに、yt-dlp に渡すもの。
-    var youtube: @Sendable (_ words: String) -> String = { "ytsearch8:" + $0 }
+    var youtube: @Sendable (_ words: String) -> String = { "ytsearch5:" + $0 }
 
     /// - Parameter duration: 曲の長さ（秒）。
     @concurrent
