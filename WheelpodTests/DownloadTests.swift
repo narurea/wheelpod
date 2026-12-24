@@ -35,9 +35,8 @@ nonisolated final class DownloadTests: Sendable {
         #expect(abs((info.duration ?? 0) - 2) < 0.1)
         #expect(info.format.hasPrefix("AAC"))
 
-        // 同じ名前の曲は、選んだときだけ置き換える
+        // 同じ名前の曲は、勝手に置き換えない
         await #expect(throws: FileProblem.self) { try await self.download(video, tags, as: .m4a) }
-        try await download(video, tags, as: .m4a, replacingExisting: true)
 
         tags.album = ""
         tags.albumArtist = ""
@@ -106,12 +105,10 @@ nonisolated final class DownloadTests: Sendable {
     }
 
     @discardableResult
-    private func download(
-        _ video: VideoInfo, _ tags: SongTags, as format: SongFormat, replacingExisting: Bool = false
-    ) async throws -> URL {
+    private func download(_ video: VideoInfo, _ tags: SongTags, as format: SongFormat) async throws -> URL {
         let download = SongDownload(video: video, tags: tags, format: format, library: library)
         let (updates, continuation) = AsyncStream.makeStream(of: Double?.self)
-        try await download.run(with: tools, replacingExisting: replacingExisting, progress: continuation)
+        try await download.run(with: tools, replacingExisting: false, progress: continuation)
         let progress = await updates.reduce(into: []) { $0.append($1) }
         #expect(progress.contains(1) && progress.last == .some(nil))
         return download.destination
