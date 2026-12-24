@@ -144,7 +144,7 @@ final class FileOutlineTests {
         let menu = try #require(outline.menu(for: click))
         controller.menuNeedsUpdate(menu)
         #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
-            "再生", "iPod にコピー", "プレイリストに追加", "歌詞を探す", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
+            "再生", "iPod にコピー", "プレイリストに追加", "情報を編集…", "歌詞を探す", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
         ])
 
         let item = try #require(menu.items.first { $0.title == "iPod にコピー" })
@@ -157,6 +157,31 @@ final class FileOutlineTests {
         NSApp.sendAction(try #require(submenu.items[0].action), to: submenu.items[0].target, from: submenu.items[0])
         try await wait { playlists.shown?.entries.count == 1 }
         await playlists.finish()
+    }
+
+    @Test func 検索している間は_見つかった曲だけを出す() async throws {
+        try await open("Music", "Artist")
+        let titles = { self.outline.tableColumns.filter { !$0.isHidden }.map(\.title) }
+        #expect(titles() == ["名前", "変更日", "サイズ"])
+
+        library.query = "artist 夜"
+        try await wait { !self.library.isSearching }
+        #expect(names == ["02 夜.mp3"])
+        #expect(titles() == ["名前", "場所", "サイズ"])
+        let place = outline.view(atColumn: 1, row: 0, makeIfNecessary: true) as? NSTableCellView
+        #expect(place?.textField?.stringValue == "Artist")
+        outline.selectAll(nil)
+        #expect(library.selection.map(\.item.name) == ["02 夜.mp3"])
+
+        // 見つかった曲の名前も変えられる。名前が合わなくなったら、出なくなる
+        library.rename(library.selection[0], to: "02 昼.mp3")
+        try await wait { self.exists("Library/Music/Artist/02 昼.mp3") && self.names.isEmpty }
+        #expect(library.selection.isEmpty)
+
+        // やめると、開いていたフォルダも元のまま出る
+        library.query = ""
+        #expect(names == ["Music", "Artist", "01 朝.mp3", "02 昼.mp3", "Other"])
+        #expect(titles() == ["名前", "変更日", "サイズ"])
     }
 
     @Test func スペースキーで_選んだ曲を再生する() async throws {

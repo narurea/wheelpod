@@ -1,4 +1,5 @@
 import Foundation
+import System
 
 /// 曲のファイルに入っている、曲名やジャケットの書き換え。
 nonisolated enum SongFile {
@@ -6,11 +7,23 @@ nonisolated enum SongFile {
         ["mp3", "m4a"].contains(file.pathExtension.lowercased())
     }
 
-    /// 音はそのままで、`changes` のところだけを変える。
+    /// `items` にある、書き換えられる曲。フォルダは、中の曲を全部含める。
+    @concurrent
+    static func editableSongs(in items: [FileItem]) async -> [FileItem] {
+        await Playlist.songs(in: items.map(\.url)).filter(canEdit).compactMap(FileItem.init(url:))
+    }
+
+    /// 音はそのままで、`edit` のところだけを変える。
     ///
     /// Mac の別の場所で書き換え、正しく読めることを確かめてから、元の曲と入れ替える。
-    @concurrent
-    static func apply(_ changes: SongChanges, to song: FileItem, in place: Place) async throws {
+    /// - Returns: もう同じ内容で、書き換えなかったら `false`。
+    /// - Throws: この曲だけの問題なら `FileProblem`。ほかのエラーは、続けてもほかの曲で同じことになる。
+    @concurrent @discardableResult
+    static func apply(_ edit: SongEdit, to song: FileItem, in place: Place) async throws -> Bool {
+        // iPod が抜けたのではなく、この曲だけがなくなっている
+        if FileItem(url: song.url) == nil, FileItem(url: place.root) != nil {
+            throw FileProblem(name: song.name, error: Errno.noSuchFileOrDirectory)
+        }
         let folder = URL.temporaryDirectory.appending(component: "Wheelpod-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -21,6 +34,9 @@ nonisolated enum SongFile {
 
         let unreadable = FileProblem(name: song.name, reason: "このファイルの情報は、書き換えられません。")
         guard let old = await SongInfo.read(from: original) else { throw unreadable }
+        var changes = edit.changes(from: old.tags)
+        if changes.artwork == old.embeddedArtwork { changes.artwork = nil }
+        guard !changes.isEmpty else { return false }
         do {
             try write(try contents(of: original, applying: changes), to: edited)
         } catch let problem as FileProblem {
@@ -42,6 +58,7 @@ nonisolated enum SongFile {
         }
         try Task.checkCancellation()
         try await replace(files, in: place)
+        return true
     }
 
     private static func contents(of file: URL, applying changes: SongChanges) throws -> [Data] {
@@ -73,10 +90,19 @@ nonisolated enum SongFile {
         var reason = result.problems.first?.reason ?? "書き込めませんでした。"
         if case .failed(let message) = result.interruption { reason = message }
         guard result.copiedCount == 0 else {
-            throw FileProblem(name: files[1].old.lastPathComponent, reason: "曲は変わりましたが、フォルダの cover.jpg は変えられませんでした。\(reason)")
+            throw FileProblem(name: FileItem.name(of: files[0].old), reason: "曲は変わりましたが、フォルダの cover.jpg は変えられませんでした。\(reason)")
         }
-        if result.interruption == .cancelled { throw CancellationError() }
-        throw FileProblem(name: files[0].old.lastPathComponent, reason: reason)
+        switch result.interruption {
+        case .cancelled: throw CancellationError()
+        case .failed: throw Interruption(reason: reason)
+        case nil: throw FileProblem(name: FileItem.name(of: files[0].old), reason: reason)
+        }
+    }
+
+    /// 空き容量がない、iPod が抜けたなど、ほかの曲も書き込めない問題。
+    private struct Interruption: LocalizedError {
+        let reason: String
+        var errorDescription: String? { reason }
     }
 }
 

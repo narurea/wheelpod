@@ -35,15 +35,21 @@ struct CopyButton: View {
 
 /// iPod とライブラリで共通の、ファイルの画面。
 struct FileBrowserView<Header: View>: View {
-    let browser: FileBrowser
+    @Bindable var browser: FileBrowser
     let copyTargets: [CopyTarget]
     let playlistTargets: [PlaylistTarget]
     /// 一覧の上に出すもの。この画面の外に置くと、情報欄がウインドウの上端から始まらず、一覧の1行目が薄くなる。
     @ViewBuilder let header: Header
 
+    @FocusState private var isSearchFieldFocused: Bool
+
     var body: some View {
         VStack(spacing: 0) {
             header
+            if browser.results != nil {
+                searchStatus
+                Divider()
+            }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -51,6 +57,7 @@ struct FileBrowserView<Header: View>: View {
             ToolbarItemGroup {
                 Button("新規フォルダ", systemImage: "folder.badge.plus") { browser.createFolder() }
                     .help("新規フォルダ")
+                    .disabled(browser.results != nil)
                 Button("削除", systemImage: "trash") { browser.delete(browser.selection) }
                     .help("選んだものを削除")
                     .disabled(browser.selection.isEmpty)
@@ -71,7 +78,21 @@ struct FileBrowserView<Header: View>: View {
                 }
             }
         }
-        .infoPanel { SongInspector(file: selectedFile, browser: browser) }
+        .infoPanel {
+            ZStack {
+                if browser.selection.isEmpty || selectedFile != nil {
+                    SongInspector(file: selectedFile, browser: browser)
+                } else {
+                    SelectionInspector(items: browser.selection.map(\.item), browser: browser)
+                }
+            }
+        }
+        .searchable(text: $browser.query, placement: .toolbar, prompt: "曲・アーティスト・アルバム")
+        .searchFocused($isSearchFieldFocused)
+        .onChange(of: browser.searchRequestCount) { isSearchFieldFocused = true }
+        .sheet(item: $browser.editRequest) { request in
+            SongEditSheet(songs: request.songs) { browser.edit(request.songs, $0) }
+        }
         .focusedSceneValue(browser)
         .task { await browser.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -91,7 +112,11 @@ struct FileBrowserView<Header: View>: View {
         case .loaded:
             FileOutline(browser: browser, copyTargets: copyTargets, playlistTargets: playlistTargets)
                 .overlay {
-                    if browser.isEmpty { emptyMessage }
+                    if browser.results != nil {
+                        if browser.resultCount == 0, !browser.isSearching { ContentUnavailableView.search(text: browser.query) }
+                    } else if browser.isEmpty {
+                        emptyMessage
+                    }
                 }
         case .failed(let message):
             ContentUnavailableView {
@@ -102,6 +127,22 @@ struct FileBrowserView<Header: View>: View {
                 Button("もう一度読み込む") { Task { await browser.refresh() } }
             }
         }
+    }
+
+    private var searchStatus: some View {
+        HStack(spacing: 8) {
+            Text("\(browser.resultCount) 件見つかりました")
+            if browser.isSearching {
+                ProgressView()
+                    .controlSize(.small)
+                Text("曲の情報も調べています…")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 20)
+        .frame(height: 28)
     }
 
     private var emptyMessage: some View {
@@ -123,7 +164,10 @@ struct FileCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("新規フォルダ") { browser?.createFolder() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(browser == nil)
+                .disabled(browser == nil || browser?.results != nil)
+            Button("情報を編集…") { browser.map { $0.beginEditing($0.selection.map(\.item)) } }
+                .keyboardShortcut("i")
+                .disabled(browser?.selection.isEmpty != false)
             Button("名前を変更") { browser?.beginRenamingSelection() }
                 .disabled(browser?.selection.count != 1)
             Button("削除…", action: delete)
@@ -132,6 +176,12 @@ struct FileCommands: Commands {
             Divider()
             Button("読み込み直す") { Task { await browser?.refresh() } }
                 .keyboardShortcut("r")
+                .disabled(browser == nil)
+        }
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("検索") { browser?.beginSearch() }
+                .keyboardShortcut("f")
                 .disabled(browser == nil)
         }
     }

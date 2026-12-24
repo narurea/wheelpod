@@ -27,6 +27,33 @@ struct SongChangesTests {
 }
 
 struct SongEditorTests {
+    @Test func 何曲かあるときは_入力した欄だけを変える() {
+        func info(_ tags: SongTags, artwork: Data) -> SongInfo { SongInfo(tags: tags, format: "", embeddedArtwork: artwork) }
+        let songs = [
+            SongTags(title: "一", artist: "A ", album: "X", albumArtist: "A ", year: "2020"),
+            SongTags(title: "二", artist: "B", album: "X", albumArtist: "V", year: "2021"),
+        ]
+        let common = CommonInfo(info(songs[0], artwork: Data([1]))).combined(with: info(songs[1], artwork: Data([2])))
+        #expect(common.songCount == 2)
+        #expect(common.tags == SongTags(album: "X"))
+        #expect(common.texts[.artist] == nil && !common.hasSameArtwork && common.artwork == nil)
+        #expect(common.edit(to: common.tags, artwork: nil).isEmpty)
+
+        var edited = common.tags
+        edited.year = "2024"
+        #expect(common.edit(to: edited, artwork: nil).changes(from: songs[0]).texts == [.year: "2024"])
+
+        // 共通の値は、空にすると消える。値の違う欄は、空のままなら変えない
+        edited.album = ""
+        #expect(common.edit(to: edited, artwork: nil).texts == [.year: "2024", .album: ""])
+
+        // アルバムアーティストは、アーティストと同じだった曲だけ、一緒に変わる
+        let artist = SongEdit(texts: [.artist: "C"])
+        #expect(artist.changes(from: songs[0]).texts == [.artist: "C", .albumArtist: "C"])
+        #expect(artist.changes(from: songs[1]).texts == [.artist: "C"])
+        #expect(artist.changes(from: SongTags(artist: "C")).isEmpty)
+    }
+
     @Test func トラック番号は_数字だけになる() {
         #expect(SongEditor.trackNumber(from: "３") == "3")
         #expect(SongEditor.trackNumber(from: "3/12") == "3/12")
@@ -130,7 +157,7 @@ nonisolated final class SongFileTests: Sendable {
         var tags = old.tags.editable
         tags.title = "とても長い新しい名前"
         tags.artist = "別の人"
-        try await SongFile.apply(SongChanges(from: old.tags, to: tags, artwork: artwork), to: try #require(FileItem(url: song)), in: place)
+        try await SongFile.apply(CommonInfo(old).edit(to: tags, artwork: artwork), to: try #require(FileItem(url: song)), in: place)
 
         let new = try #require(await SongInfo.read(from: song))
         #expect(new.tags == SongTags(title: "とても長い新しい名前", artist: "別の人", album: "アルバム", albumArtist: "別の人", track: "2", year: "2021"))
@@ -140,7 +167,7 @@ nonisolated final class SongFileTests: Sendable {
         #expect(try Data(contentsOf: place.musicFolder.appending(component: "cover.jpg")) == artwork)
 
         // 項目を消す。もう一度書き換えても、音は変わらない
-        try await SongFile.apply(SongChanges(texts: [.album: "", .track: "3"]), to: try #require(FileItem(url: song)), in: place)
+        try await SongFile.apply(SongEdit(texts: [.album: "", .track: "3"]), to: try #require(FileItem(url: song)), in: place)
         let last = try #require(await SongInfo.read(from: song))
         #expect(last.tags == SongTags(title: "とても長い新しい名前", artist: "別の人", albumArtist: "別の人", track: "3", year: "2021"))
         #expect(last.embeddedArtwork == artwork)
@@ -155,7 +182,7 @@ nonisolated final class SongFileTests: Sendable {
             let song = place.musicFolder.appending(component: "a.\(format)")
             try await makeSong(song, [])
             let sound = try await sound(in: song)
-            try await SongFile.apply(SongChanges(texts: [.title: "名前", .year: "1999"]), to: try #require(FileItem(url: song)), in: place)
+            try await SongFile.apply(SongEdit(texts: [.title: "名前", .year: "1999"]), to: try #require(FileItem(url: song)), in: place)
             #expect(try #require(await SongInfo.read(from: song)).tags == SongTags(title: "名前", year: "1999"))
             #expect(try await self.sound(in: song) == sound)
         }
@@ -166,7 +193,7 @@ nonisolated final class SongFileTests: Sendable {
         let broken = place.musicFolder.appending(component: "a.mp3")
         try Data("曲ではない".utf8).write(to: broken)
         await #expect(throws: FileProblem.self) {
-            try await SongFile.apply(SongChanges(texts: [.title: "a"]), to: try #require(FileItem(url: broken)), in: place)
+            try await SongFile.apply(SongEdit(texts: [.title: "a"]), to: try #require(FileItem(url: broken)), in: place)
         }
         #expect(try Data(contentsOf: broken) == Data("曲ではない".utf8))
 
@@ -174,10 +201,36 @@ nonisolated final class SongFileTests: Sendable {
         try await makeSong(song, ["title=a"])
         let before = try Data(contentsOf: song)
         let problem = await #expect(throws: FileProblem.self) {
-            try await SongFile.apply(SongChanges(texts: [.track: "A面"]), to: try #require(FileItem(url: song)), in: place)
+            try await SongFile.apply(SongEdit(texts: [.track: "A面"]), to: try #require(FileItem(url: song)), in: place)
         }
         #expect(problem?.reason == "トラック番号には、数字を入れてください。")
         #expect(try Data(contentsOf: song) == before)
+    }
+
+    @concurrent @Test func 何曲かを_まとめて変える() async throws {
+        let place = Place(kind: .device, root: folder.appending(component: "iPod"))
+        try await makeSong(place.musicFolder.appending(component: "1.mp3"), ["title=一", "artist=A", "album=X", "track=1"])
+        try await makeSong(place.musicFolder.appending(component: "2.m4a"), ["title=二", "artist=B", "album=Y", "album_artist=V", "track=2"])
+        try Data("曲ではない".utf8).write(to: place.musicFolder.appending(component: "3.mp3"))
+        let root = try #require(FileItem(url: place.musicFolder))
+        let songs = await SongFile.editableSongs(in: [root])
+        #expect(songs.map(\.name) == ["1.mp3", "2.m4a", "3.mp3"])
+
+        let work = await WorkQueue()
+        let browser = await FileBrowser(place: place, work: work, player: Player())
+        await browser.edit(songs, SongEdit(texts: [.artist: "C", .album: "Z"]))
+        while await work.isBusy { try await Task.sleep(for: .milliseconds(20)) }
+        let first = try #require(await SongInfo.read(from: songs[0].url)), second = try #require(await SongInfo.read(from: songs[1].url))
+        #expect(first.tags == SongTags(title: "一", artist: "C", album: "Z", track: "1"))
+        #expect(second.tags == SongTags(title: "二", artist: "C", album: "Z", albumArtist: "V", track: "2"))
+        let report = try #require(await work.reports.first)
+        #expect(await report.title == "2 曲の情報を変えました")
+        #expect(await report.problems.map(\.name) == ["3.mp3"])
+
+        // 同じ内容なら、ファイルに触らない
+        let date = FileItem(url: songs[0].url)?.modified
+        #expect(try await !SongFile.apply(SongEdit(texts: [.artist: "C"]), to: songs[0], in: place))
+        #expect(FileItem(url: songs[0].url)?.modified == date)
     }
 
     // MARK: - 道具

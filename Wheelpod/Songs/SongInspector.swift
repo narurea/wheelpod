@@ -68,18 +68,11 @@ struct ArtworkView: View {
 
 /// 選んだファイルの、曲名やジャケットなど。
 struct SongInspector: View {
-    private struct Editing: Identifiable {
-        let id = UUID()
-        let file: FileItem
-        let info: SongInfo
-    }
-
     let file: FileItem?
     let browser: FileBrowser
 
     /// 読み込み終わった情報。選び直したときは、次の情報を読み込むまで前のものを出しておく。
     @State private var loaded: (file: FileItem, info: SongInfo?)?
-    @State private var editing: Editing?
 
     var body: some View {
         // `Group` だと、中身が切り替わるときに `task` が取り消されて、情報が出ないことがある
@@ -101,9 +94,6 @@ struct SongInspector: View {
             let info = await SongInfo.read(from: file.url)
             if !Task.isCancelled { loaded = (file, info) }
         }
-        .sheet(item: $editing) { editing in
-            SongEditor(info: editing.info) { browser.edit(editing.file, $0) }
-        }
     }
 
     private func details(of file: FileItem, _ info: SongInfo?) -> some View {
@@ -122,9 +112,9 @@ struct SongInspector: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                if let info {
+                if info != nil {
                     if SongFile.canEdit(file.url) {
-                        Button("編集…", systemImage: "pencil") { editing = Editing(file: file, info: info) }
+                        Button("編集…", systemImage: "pencil") { browser.beginEditing([file]) }
                     } else if !VideoFile.isVideo(file.url) {
                         Text("曲名などを変えられるのは、MP3 と M4A の曲です。")
                             .font(.caption)
@@ -165,5 +155,48 @@ struct SongInspector: View {
         }
         rows.append(("サイズ", file.size.formatted(.byteCount(style: .file))))
         return rows.filter { !$0.value.isEmpty }
+    }
+}
+
+/// 何曲か選んでいるときの欄。
+struct SelectionInspector: View {
+    /// 選んでいるもの。フォルダは、中の曲を全部選んでいるのと同じに扱う。
+    let items: [FileItem]
+    let browser: FileBrowser
+
+    /// 中にある曲の数と、そのうちの、書き換えられる曲の数。
+    @State private var counts: (all: Int, editable: Int)?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: items.count == 1 ? "folder" : "square.stack")
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(.secondary)
+            Text(items.count == 1 ? items[0].name : "\(items.count) 個を選んでいます")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            if let counts {
+                Text(counts.all == 0 ? "曲は入っていません" : "\(counts.all) 曲")
+                    .foregroundStyle(.secondary)
+                if counts.editable > 0 {
+                    Button("まとめて編集…", systemImage: "pencil") { browser.beginEditing(items) }
+                }
+                if counts.editable < counts.all {
+                    Text("曲名などを変えられるのは、MP3 と M4A の曲です。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: items) {
+            let songs = await Playlist.songs(in: items.map(\.url))
+            if !Task.isCancelled { counts = (songs.count, songs.count(where: SongFile.canEdit)) }
+        }
     }
 }

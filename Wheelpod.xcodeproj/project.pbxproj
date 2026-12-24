@@ -52,6 +52,7 @@
 				Files/FileProblem.swift,
 				Files/Place.swift,
 				Files/PortableName.swift,
+				Files/SongIndex.swift,
 				Library/Library.swift,
 				Lyrics/Lyrics.swift,
 				Lyrics/LyricsFile.swift,

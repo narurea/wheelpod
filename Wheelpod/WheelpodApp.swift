@@ -44,6 +44,7 @@ struct WheelpodApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let app = AppModel()
     private var nowPlaying: NowPlaying?
+    private let fullScreenButtons = FullScreenButtons()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Toolbox.removeUnusedUpdates()

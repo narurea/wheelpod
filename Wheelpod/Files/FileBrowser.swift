@@ -1,6 +1,12 @@
 import AppKit
 import Observation
 
+/// 情報を直す画面に出す曲。
+struct SongEditRequest: Identifiable {
+    let id = UUID()
+    let songs: [FileItem]
+}
+
 /// 1つの場所（ライブラリか iPod）の中身と、その操作。
 @Observable
 final class FileBrowser {
@@ -18,6 +24,21 @@ final class FileBrowser {
     private(set) var selection: [FileNode] = []
     /// 読み込み直した回数。
     private(set) var refreshCount = 0
+    var editRequest: SongEditRequest?
+
+    /// 検索欄に入力した言葉。
+    var query = "" {
+        didSet { if query != oldValue { updateSearch() } }
+    }
+    /// 見つかったものを中身にした、仮のフォルダ。検索していなければ `nil`。
+    private(set) var results: FileNode?
+    private(set) var resultCount = 0
+    /// まだ調べている途中か。
+    private(set) var isSearching = false
+    /// 検索欄に移るように頼まれた回数。
+    private(set) var searchRequestCount = 0
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private lazy var index = SongIndex(place: place)
 
     @ObservationIgnored weak var outline: FileOutlineController?
     /// コピーや削除で、空き容量が変わったときに呼ぶ。
@@ -42,6 +63,7 @@ final class FileBrowser {
     /// 中身を読み込み直す。開いているフォルダは、その中も読み込み直す。
     func refresh() async {
         await load(root)
+        if results != nil { startSearch() }
         refreshCount += 1
     }
 
@@ -62,7 +84,8 @@ final class FileBrowser {
             }
             folder.setChildren([])
         }
-        outline?.reload(folder)
+        // 検索している間は、見つかったものを出している
+        if results == nil { outline?.reload(folder) }
 
         for child in folder.children ?? [] {
             if child.isExpanded {
@@ -81,6 +104,71 @@ final class FileBrowser {
         guard place.kind == .library else { return (items, items.isEmpty) }
         // ライブラリには、いつも Music フォルダがある
         return (items, try items.count == 1 && FileItem.contents(of: place.musicFolder).isEmpty)
+    }
+
+    // MARK: - 検索
+
+    /// 一覧に出しているもの。
+    var shownRoot: FileNode { results ?? root }
+
+    /// 検索の結果に出す、ファイルの場所。
+    func location(of item: FileItem) -> String {
+        let folders = (place.components(of: item.url) ?? []).dropLast()
+        // `Music` や `Videos` は、ほかにフォルダがないときだけ出す
+        return (folders.count > 1 ? folders.dropFirst() : folders).joined(separator: "/").precomposedStringWithCanonicalMapping
+    }
+
+    /// 検索欄に入力できるようにする。
+    func beginSearch() {
+        searchRequestCount += 1
+    }
+
+    private func updateSearch() {
+        if SongIndex.words(in: query).isEmpty {
+            guard results != nil else { return }
+            searchTask?.cancel()
+            isSearching = false
+            results = nil
+            resultCount = 0
+            outline?.reload(root)
+        } else if results == nil {
+            results = FileNode(item: root.item)
+            showResults()
+            startSearch()
+        } else {
+            showResults()
+        }
+    }
+
+    /// ファイルを調べ直して、曲の情報を読んでいく。見つかったものは、そのつど一覧に足す。
+    private func startSearch() {
+        searchTask?.cancel()
+        isSearching = true
+        searchTask = Task {
+            await index.reload()
+            guard !Task.isCancelled else { return }
+            showResults()
+            var shown = ContinuousClock.now
+            while await index.readMoreTags() {
+                // 曲が多いときに、一覧を作り直してばかりにならないようにする
+                guard shown.duration(to: .now) > .milliseconds(300) else { continue }
+                showResults()
+                shown = .now
+            }
+            guard !Task.isCancelled else { return }
+            showResults()
+            isSearching = false
+        }
+    }
+
+    private func showResults() {
+        // 名前の入力中に一覧を作り直すと、入力が消えてしまう
+        guard let results, outline?.isRenaming != true else { return }
+        let items = index.items(matching: query)
+        guard results.children?.map(\.item) != items else { return }
+        results.setChildren(items, matchedBy: \.url.path)
+        resultCount = items.count
+        outline?.reload(results)
     }
 
     // MARK: - 選択
@@ -114,7 +202,7 @@ final class FileBrowser {
     /// 再生か一時停止。まだ何も流していなければ、選んでいる曲か、最初の曲から再生する。
     func togglePlayback() {
         guard player.song == nil else { return player.toggle() }
-        play(selection.map(\.item).first { $0.isFolder || SongOrder.isSong($0) } ?? root.item)
+        play(selection.map(\.item).first { $0.isFolder || SongOrder.isSong($0) } ?? shownRoot.children?.first?.item ?? root.item)
     }
 
     // MARK: - 操作
@@ -194,30 +282,78 @@ final class FileBrowser {
         }
     }
 
+    // MARK: - 曲の情報
+
+    /// 選んだ曲や、フォルダの中の全部の曲の情報を直す画面を出す。
+    func beginEditing(_ items: [FileItem]) {
+        Task {
+            let songs = await SongFile.editableSongs(in: items)
+            if songs.isEmpty {
+                await ask("編集できる曲がありません", "曲名などを変えられるのは、MP3 と M4A の曲です。", buttons: ["OK"])
+            } else {
+                editRequest = SongEditRequest(songs: songs)
+            }
+        }
+    }
+
     /// 曲名やジャケットなどを変える。
-    func edit(_ song: FileItem, _ changes: SongChanges) {
+    func edit(_ songs: [FileItem], _ edit: SongEdit) {
         work.add("曲の情報を変えています") { [self] work in
-            work.detail = song.name
-            let report: WorkReport?
-            do {
-                try await SongFile.apply(changes, to: song, in: place)
-                report = WorkReport(
-                    title: "「\(song.name)」の情報を変えました",
-                    message: place.kind == .library
+            var changedCount = 0
+            var unchangedCount = 0
+            var problems: [FileProblem] = []
+            var failure: String?
+            for (index, song) in songs.enumerated() {
+                guard !Task.isCancelled else { break }
+                work.detail = song.name
+                if songs.count > 1 {
+                    work.detail = "\(index + 1) / \(songs.count) 曲・\(song.name)"
+                    work.fraction = Double(index) / Double(songs.count)
+                }
+                do {
+                    if try await SongFile.apply(edit, to: song, in: place) {
+                        changedCount += 1
+                        player.refreshInfo(of: song.url)
+                    } else {
+                        unchangedCount += 1
+                    }
+                } catch let problem as FileProblem {
+                    problems.append(problem)
+                } catch {
+                    if !Task.isCancelled { failure = explanation(of: error) }
+                    break
+                }
+            }
+            let isCancelled = Task.isCancelled
+            await refresh()
+            onSizeChange()
+            guard !isCancelled || changedCount > 0 else { return nil }
+
+            let subject = songs.count == 1 ? "「\(songs[0].name)」" : "\(changedCount > 0 ? changedCount : songs.count) 曲"
+            var notes: [String] = []
+            if let failure { notes.append(failure) }
+            let restCount = songs.count - changedCount - unchangedCount - problems.count
+            if restCount > 0, songs.count > 1 { notes.append("残りの \(restCount) 曲は変えていません。") }
+            if unchangedCount > 0, songs.count > 1 { notes.append("\(unchangedCount) 曲は、もう同じ内容でした。") }
+            if !problems.isEmpty, changedCount > 0 { notes.append("\(problems.count) 曲は変えられませんでした。") }
+            if changedCount > 0 {
+                notes.append(
+                    place.kind == .library
                         ? "変える前のファイルは、ゴミ箱にあります。iPod の曲も変えるには、もう一度 iPod にコピーしてください。"
                         : "Mac のライブラリにある曲は、変わっていません。" + Self.databaseHint
                 )
-                player.refreshInfo(of: song.url)
-            } catch is CancellationError {
-                report = nil
-            } catch {
-                report = WorkReport(
-                    title: "「\(song.name)」の情報を変えられませんでした", message: explanation(of: error), isWarning: true
-                )
             }
-            await refresh()
-            onSizeChange()
-            return report
+            let title = if changedCount > 0 {
+                "\(subject)の情報を変えました"
+            } else if failure != nil || !problems.isEmpty {
+                "\(subject)の情報を変えられませんでした"
+            } else {
+                "\(subject)の情報は、もう同じ内容でした"
+            }
+            return WorkReport(
+                title: title, message: notes.isEmpty ? nil : notes.joined(), problems: problems,
+                isWarning: failure != nil || !problems.isEmpty
+            )
         }
     }
 

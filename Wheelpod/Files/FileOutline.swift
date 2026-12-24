@@ -26,6 +26,8 @@ struct FileOutline: NSViewRepresentable {
 final class FileOutlineController: NSObject {
     private enum Column: String, CaseIterable {
         case name = "名前"
+        /// 検索しているときだけ、変更日の代わりに出す。
+        case location = "場所"
         case modified = "変更日"
         case size = "サイズ"
 
@@ -35,7 +37,7 @@ final class FileOutlineController: NSObject {
         var width: CGFloat {
             switch self {
             case .name: 160
-            case .modified: 140
+            case .location, .modified: 140
             case .size: 80
             }
         }
@@ -91,7 +93,7 @@ final class FileOutlineController: NSObject {
         scrollView.autohidesScrollers = true
 
         browser.outline = self
-        reload(browser.root)
+        reload(browser.shownRoot)
     }
 
     var isRenaming: Bool {
@@ -100,12 +102,14 @@ final class FileOutlineController: NSObject {
     }
 
     private func node(_ item: Any?) -> FileNode {
-        item as? FileNode ?? browser.root
+        item as? FileNode ?? browser.shownRoot
     }
 
     func reload(_ folder: FileNode) {
         let selection = browser.selection
-        outlineView.reloadItem(folder === browser.root ? nil : folder, reloadChildren: true)
+        outlineView.tableColumn(withIdentifier: Column.location.identifier)?.isHidden = browser.results == nil
+        outlineView.tableColumn(withIdentifier: Column.modified.identifier)?.isHidden = browser.results != nil
+        outlineView.reloadItem(folder === browser.shownRoot ? nil : folder, reloadChildren: true)
         expandSavedFolders(in: folder)
         // 行の番号のまま選び直すと、消えたファイルの代わりに、次のファイルが選ばれてしまう
         let rows = selection.map { outlineView.row(forItem: $0) }.filter { $0 >= 0 }
@@ -126,7 +130,7 @@ final class FileOutlineController: NSObject {
 
     /// 見えるところまで開いて選び、名前を入力できるようにする。
     func beginRenaming(_ node: FileNode) {
-        for folder in node.ancestors.reversed() where folder !== browser.root {
+        for folder in node.ancestors.reversed() where folder !== browser.shownRoot {
             outlineView.expandItem(folder)
         }
         let row = outlineView.row(forItem: node)
@@ -183,6 +187,9 @@ extension FileOutlineController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             cell.label.delegate = self
             let type: UTType = item.isFolder ? .folder : UTType(filenameExtension: item.url.pathExtension) ?? .data
             cell.imageView?.image = NSWorkspace.shared.icon(for: type)
+        case .location:
+            cell.label.stringValue = browser.location(of: item)
+            cell.label.textColor = .secondaryLabelColor
         case .modified:
             cell.label.stringValue = item.modified.formatted(date: .numeric, time: .shortened)
             cell.label.textColor = .secondaryLabelColor
@@ -221,6 +228,8 @@ extension FileOutlineController {
         _ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo,
         proposedItem item: Any?, proposedChildIndex index: Int
     ) -> NSDragOperation {
+        // 見つかったものの並びには、入れるフォルダがない
+        guard browser.results == nil else { return [] }
         var folder = node(item)
         if !folder.item.isFolder {
             folder = folder.parent ?? browser.root
@@ -312,6 +321,9 @@ extension FileOutlineController: NSMenuDelegate {
             for target in playlistTargets where hasSongs {
                 menu.addItem(withTitle: target.title, action: nil, keyEquivalent: "").submenu = playlistMenu(for: target, adding: nodes)
             }
+            if nodes.contains(where: { $0.item.isFolder || SongFile.canEdit($0.item.url) }) {
+                menu.addItem("情報を編集…") { [browser] in browser.beginEditing(nodes.map(\.item)) }
+            }
             if hasSongs {
                 menu.addItem("歌詞を探す") { [browser] in browser.findLyrics(in: nodes.map(\.item)) }
             }
@@ -323,8 +335,9 @@ extension FileOutlineController: NSMenuDelegate {
             }
             menu.addItem(.separator())
             menu.addItem("削除…") { [browser] in browser.delete(nodes) }
-            menu.addItem(.separator())
         }
+        guard browser.results == nil else { return }
+        if clicked != nil { menu.addItem(.separator()) }
         let folder = clicked.map { $0.item.isFolder ? $0 : $0.parent ?? browser.root } ?? browser.root
         menu.addItem("新規フォルダ") { [browser] in browser.createFolder(in: folder) }
     }

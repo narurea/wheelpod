@@ -35,32 +35,7 @@ nonisolated struct SongInfo: Sendable {
               let (descriptions, dataRate) = try? await track.load(.formatDescriptions, .estimatedDataRate)
         else { return nil }
 
-        func item(_ identifiers: AVMetadataIdentifier...) -> AVMetadataItem? {
-            identifiers.lazy
-                .compactMap { AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: $0).first }
-                .first
-        }
-        func text(_ item: AVMetadataItem?) async -> String {
-            (try? await item?.load(.stringValue)) ?? ""
-        }
-
-        var tags = SongTags()
-        tags.title = await text(item(.commonIdentifierTitle))
-        tags.artist = await text(item(.commonIdentifierArtist))
-        tags.album = await text(item(.commonIdentifierAlbumName))
-        tags.albumArtist = await text(item(.iTunesMetadataAlbumArtist, .id3MetadataBand))
-        let date = item(
-            .iTunesMetadataReleaseDate, .id3MetadataRecordingTime, .id3MetadataYear, .commonIdentifierCreationDate
-        )
-        tags.year = String(await text(date).prefix(4))
-        if let data = try? await item(.iTunesMetadataTrackNumber)?.load(.dataValue), data.count >= 4 {
-            // M4A では、2バイトずつの数が並んでいて、2つ目がトラック番号
-            let number = data.dropFirst(2).prefix(2).reduce(0) { $0 << 8 | Int($1) }
-            tags.track = number > 0 ? "\(number)" : ""
-        } else {
-            tags.track = await text(item(.id3MetadataTrackNumber))
-        }
-
+        let items = Metadata(items: metadata)
         var format: [String] = []
         if let sound = descriptions.first.flatMap({ CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }) {
             format.append(codecNames[sound.mFormatID] ?? file.pathExtension.uppercased())
@@ -68,10 +43,17 @@ nonisolated struct SongInfo: Sendable {
             format.append("\((sound.mSampleRate / 1000).formatted()) kHz")
         }
         return SongInfo(
-            tags: tags, genre: await text(item(.iTunesMetadataUserGenre, .id3MetadataContentType)),
+            tags: await items.tags, genre: await items.text(.iTunesMetadataUserGenre, .id3MetadataContentType),
             duration: duration.seconds.isFinite ? duration.seconds : nil, format: format.joined(separator: "・"),
-            embeddedArtwork: try? await item(.commonIdentifierArtwork)?.load(.dataValue), folderArtwork: folderArtwork(for: file)
+            embeddedArtwork: try? await items.first(.commonIdentifierArtwork)?.load(.dataValue), folderArtwork: folderArtwork(for: file)
         )
+    }
+
+    /// 曲名などだけを、`read` よりも速く読む。
+    @concurrent
+    static func tags(of file: URL) async -> SongTags? {
+        guard let metadata = try? await AVURLAsset(url: file).load(.metadata) else { return nil }
+        return await Metadata(items: metadata).tags
     }
 
     /// 曲に埋め込まれていないときに、Rockbox が使う画像。
@@ -79,5 +61,47 @@ nonisolated struct SongInfo: Sendable {
         ["cover.jpg", "folder.jpg"].lazy
             .compactMap { try? Data(contentsOf: file.deletingLastPathComponent().appending(component: $0)) }
             .first
+    }
+}
+
+/// 曲のファイルに入っている項目。
+nonisolated private struct Metadata {
+    let items: [AVMetadataItem]
+
+    /// 最初に見つかったもの。
+    func first(_ identifiers: AVMetadataIdentifier...) -> AVMetadataItem? {
+        first(identifiers)
+    }
+
+    private func first(_ identifiers: [AVMetadataIdentifier]) -> AVMetadataItem? {
+        identifiers.lazy
+            .compactMap { AVMetadataItem.metadataItems(from: items, filteredByIdentifier: $0).first }
+            .first
+    }
+
+    func text(_ identifiers: AVMetadataIdentifier...) async -> String {
+        (try? await first(identifiers)?.load(.stringValue)) ?? ""
+    }
+
+    var tags: SongTags {
+        get async {
+            var tags = SongTags()
+            tags.title = await text(.commonIdentifierTitle)
+            tags.artist = await text(.commonIdentifierArtist)
+            tags.album = await text(.commonIdentifierAlbumName)
+            tags.albumArtist = await text(.iTunesMetadataAlbumArtist, .id3MetadataBand)
+            let date = await text(
+                .iTunesMetadataReleaseDate, .id3MetadataRecordingTime, .id3MetadataYear, .commonIdentifierCreationDate
+            )
+            tags.year = String(date.prefix(4))
+            if let data = try? await first(.iTunesMetadataTrackNumber)?.load(.dataValue), data.count >= 4 {
+                // M4A では、2バイトずつの数が並んでいて、2つ目がトラック番号
+                let number = data.dropFirst(2).prefix(2).reduce(0) { $0 << 8 | Int($1) }
+                tags.track = number > 0 ? "\(number)" : ""
+            } else {
+                tags.track = await text(.id3MetadataTrackNumber)
+            }
+            return tags
+        }
     }
 }

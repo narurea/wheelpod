@@ -87,6 +87,26 @@ final class WindowTests {
         #expect(!showsInfo)
     }
 
+    @Test(arguments: [Screen.device, .library])
+    func 検索してまとめて選んでも_中身が隠れない(_ screen: Screen) async throws {
+        for place in ["iPod", "Library"] {
+            for number in 1...3 { try TestServer.tone.write(to: folder.appending(path: "\(place)/Music/音 \(number).wav")) }
+        }
+        let app = try await makeApp(for: screen)
+        let window = try await openWindow(for: screen, of: app)
+        defer { window.close() }
+        try await resize(window, to: window.contentMinSize)
+        let list = try #require(views(in: window.contentView).lazy.compactMap { $0 as? FileOutlineView }.first)
+        let browser = screen == .device ? app.devices.devices[0].browser : app.library.browser
+        browser.query = "音"
+        for _ in 0..<25 where list.numberOfRows < 3 || browser.isSearching { try await settle(window) }
+        #expect(list.numberOfRows == 3)
+        list.selectAll(nil)
+        try await settle(window)
+        #expect(browser.selection.count == 3)
+        #expect(partsOutside(window) == [])
+    }
+
     // MARK: - 道具
 
     private func makeApp(for screen: Screen) async throws -> AppModel {

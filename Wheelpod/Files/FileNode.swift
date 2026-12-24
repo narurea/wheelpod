@@ -17,10 +17,11 @@ final class FileNode {
     }
 
     /// 中身を入れ替える。前からあるものは、開いているかどうかを保つために使い回す。
-    func setChildren(_ items: [FileItem]) {
-        let existing = Dictionary((children ?? []).map { ($0.item.name, $0) }, uniquingKeysWith: { first, _ in first })
+    /// - Parameter key: 同じものかどうかを見分けるもの。
+    func setChildren(_ items: [FileItem], matchedBy key: (FileItem) -> String = \.name) {
+        let existing = Dictionary((children ?? []).map { (key($0.item), $0) }, uniquingKeysWith: { first, _ in first })
         children = items.map { item in
-            guard let node = existing[item.name], node.item.isFolder == item.isFolder else {
+            guard let node = existing[key(item)], node.item.isFolder == item.isFolder else {
                 return FileNode(item: item, parent: self)
             }
             node.item = item
