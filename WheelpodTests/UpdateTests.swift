@@ -18,7 +18,7 @@ nonisolated final class UpdateTests: Sendable {
 
     @concurrent @Test func 新しい版を入れると_それを使う() async throws {
         #expect(Toolbox(bundled: bundled, updates: updates).ytdlpVersion == "2026.01.01")
-        try await release("2026.02.01").install(in: updates)
+        try await makeRelease("2026.02.01").install(in: updates)
         #expect(Toolbox(bundled: bundled, updates: updates).ytdlpVersion == "2026.02.01")
         // アプリの方が新しくなったら、アプリに入っているものに戻る
         try makeTool(version: "2026.03.01", in: bundled.appending(components: "yt-dlp", "2026.03.01"))
@@ -26,7 +26,7 @@ nonisolated final class UpdateTests: Sendable {
     }
 
     @concurrent @Test func 壊れたファイルや_起動できない版は入れない() async throws {
-        let good = try release("2026.02.01")
+        let good = try await makeRelease("2026.02.01")
         let changed = YTDLPRelease.Asset(name: good.assets[0].name, url: good.assets[0].url, digest: "sha256:0")
         await #expect(throws: FileProblem.self) { try await YTDLPRelease(version: "2026.02.01", assets: [changed]).install(in: self.updates) }
         await #expect(throws: FileProblem.self) { try await YTDLPRelease(version: "2026.02.02", assets: good.assets).install(in: self.updates) }
@@ -53,12 +53,11 @@ nonisolated final class UpdateTests: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
     }
 
-    private func release(_ version: String) throws -> YTDLPRelease {
+    private func makeRelease(_ version: String) async throws -> YTDLPRelease {
         let source = folder.appending(components: "Site", version)
         try makeTool(version: version, in: source)
         let zip = folder.appending(components: "Site", "\(version).zip")
-        let process = try Process.run(URL(filePath: "/usr/bin/ditto"), arguments: ["-c", "-k", source.path, zip.path])
-        process.waitUntilExit()
+        try await ToolRun.run(URL(filePath: "/usr/bin/ditto"), ["-c", "-k", source.path, zip.path], in: folder)
         let hash = SHA256.hash(data: try Data(contentsOf: zip)).map { String(format: "%02x", $0) }.joined()
         let asset = YTDLPRelease.Asset(name: Toolbox.ytdlpFileName + ".zip", url: zip, digest: "sha256:" + hash)
         return YTDLPRelease(version: version, assets: [asset])

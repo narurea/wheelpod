@@ -29,6 +29,27 @@ nonisolated struct ToolTests {
         #expect(failure?.log == "だめ\n")
     }
 
+    @concurrent @Test(.timeLimit(.minutes(1))) func 何度動かしても_止まらず_開いたままのファイルも残らない() async throws {
+        let before = openFileCount
+        try await withThrowingTaskGroup { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    for _ in 0..<100 {
+                        try await ToolRun.run(URL(filePath: "/usr/bin/true"), [], in: .temporaryDirectory)
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        // 同時に動いているほかのテストの分は、増減することがある
+        #expect(openFileCount - before < 200)
+    }
+
+    /// このプロセスが開いているファイルの数。
+    private var openFileCount: Int {
+        (0..<getdtablesize()).count { fcntl($0, F_GETFD) != -1 }
+    }
+
     @Test func ないツールは_エラーになる() async {
         await #expect(throws: (any Error).self) {
             try await ToolRun.run(URL(filePath: "/nonexistent/tool"), [], in: .temporaryDirectory)

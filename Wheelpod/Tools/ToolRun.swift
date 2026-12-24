@@ -30,6 +30,9 @@ nonisolated enum ToolRun {
         process.standardOutput = output
         let errors = Pipe()
         process.standardError = errors
+        // waitUntilExit() で待つと、まれに、終わったことに気付かずに止まったままになる
+        let (ending, continuation) = AsyncStream.makeStream(of: Void.self)
+        process.terminationHandler = { _ in continuation.finish() }
 
         // terminate() の SIGTERM は、このアプリのスレッドの設定を引き継いだツールには届かないことがある
         @Sendable func stop() {
@@ -40,6 +43,8 @@ nonisolated enum ToolRun {
 
         try await withTaskCancellationHandler {
             try process.run()
+            // 取り消されても、ツールが止まるまでは待つように、取り消しの及ばないタスクで待つ
+            let exited = Task { for await _ in ending {} }
             // 動き出す前に取り消されていると、onCancel では止められていない
             if Task.isCancelled { stop() }
             async let log = lines(from: errors.fileHandleForReading).reduce(into: Data()) { log, line in
@@ -49,7 +54,7 @@ nonisolated enum ToolRun {
                 onLine(line)
             }
             let message = String(decoding: await log, as: UTF8.self)
-            process.waitUntilExit()
+            await exited.value
             try Task.checkCancellation()
             guard process.terminationStatus == 0 else { throw Failure(log: message) }
         } onCancel: {
