@@ -22,6 +22,7 @@ struct WheelpodApp: App {
                 .disabled(!app.updater.canCheck)
             }
             FileCommands()
+            PlaybackCommands(player: app.player)
         }
 
         Settings {
@@ -32,9 +33,11 @@ struct WheelpodApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let app = AppModel()
+    private var nowPlaying: NowPlaying?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Toolbox.removeUnusedUpdates()
+        nowPlaying = NowPlaying(player: app.player)
     }
 
     /// コピーやダウンロードの途中で終了しようとしたら、確認する。

@@ -15,10 +15,12 @@ final class Library {
 
     private(set) var browser: FileBrowser
     private let work: WorkQueue
+    private let player: Player
 
-    init(folder: URL, work: WorkQueue) {
+    init(folder: URL, work: WorkQueue, player: Player) {
         self.work = work
-        browser = FileBrowser(place: Place(kind: .library, root: folder), work: work)
+        self.player = player
+        browser = FileBrowser(place: Place(kind: .library, root: folder), work: work, player: player)
     }
 
     var folder: URL { browser.place.root }
@@ -26,6 +28,6 @@ final class Library {
     /// 保存先を変える。中身は移さない。
     func changeFolder(to folder: URL) {
         UserDefaults.standard.set(folder.path, forKey: Self.folderKey)
-        browser = FileBrowser(place: Place(kind: .library, root: folder), work: work)
+        browser = FileBrowser(place: Place(kind: .library, root: folder), work: work, player: player)
     }
 }

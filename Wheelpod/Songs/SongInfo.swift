@@ -15,6 +15,11 @@ nonisolated struct SongInfo: Sendable {
 
     var artwork: Data? { embeddedArtwork ?? folderArtwork }
 
+    /// 曲名。入っていなければ、ファイルの名前。
+    func title(for file: FileItem) -> String {
+        tags.title.isEmpty ? file.name : tags.title
+    }
+
     private static let codecNames: [AudioFormatID: String] = [
         kAudioFormatMPEG4AAC: "AAC", kAudioFormatMPEG4AAC_HE: "HE-AAC", kAudioFormatMPEGLayer3: "MP3",
         kAudioFormatAppleLossless: "Apple ロスレス", kAudioFormatFLAC: "FLAC", kAudioFormatLinearPCM: "PCM（無圧縮）",

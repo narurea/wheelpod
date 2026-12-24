@@ -21,10 +21,12 @@ final class FileBrowser {
     /// コピーや削除で、空き容量が変わったときに呼ぶ。
     @ObservationIgnored var onSizeChange: () -> Void = {}
     private let work: WorkQueue
+    private let player: Player
 
-    init(place: Place, work: WorkQueue) {
+    init(place: Place, work: WorkQueue, player: Player) {
         self.place = place
         self.work = work
+        self.player = player
         root = FileNode(item: FileItem(folder: place.root))
     }
 
@@ -83,6 +85,25 @@ final class FileBrowser {
         // 変わらないときに代入すると、画面を無駄に作り直してしまう
         guard !outermost.elementsEqual(selection, by: ===) else { return }
         selection = outermost
+    }
+
+    // MARK: - 再生
+
+    /// 曲か、フォルダの最初の曲から再生する。
+    func play(_ item: FileItem) {
+        if SongOrder.isSong(item) {
+            player.play(item, in: place)
+        } else if item.isFolder {
+            Task {
+                if let song = await SongOrder.firstSong(in: item.url) { player.play(song, in: place) }
+            }
+        }
+    }
+
+    /// 再生か一時停止。まだ何も流していなければ、選んでいる曲か、最初の曲から再生する。
+    func togglePlayback() {
+        guard player.song == nil else { return player.toggle() }
+        play(selection.map(\.item).first { $0.isFolder || SongOrder.isSong($0) } ?? root.item)
     }
 
     // MARK: - 操作
@@ -150,6 +171,7 @@ final class FileBrowser {
             guard answer == 0 else { return }
             work.add(place.kind == .library ? "ゴミ箱に移しています" : "iPod から削除しています") { [self] work in
                 work.detail = subject
+                player.stop(playing: items.map(\.url))
                 let problems = await FileOperations.delete(items, from: place)
                 await refresh()
                 onSizeChange()
@@ -172,6 +194,7 @@ final class FileBrowser {
                         ? "変える前のファイルは、ゴミ箱にあります。iPod の曲も変えるには、もう一度 iPod にコピーしてください。"
                         : "Mac のライブラリにある曲は、変わっていません。" + Self.databaseHint
                 )
+                player.refreshInfo(of: song.url)
             } catch is CancellationError {
                 report = nil
             } catch {

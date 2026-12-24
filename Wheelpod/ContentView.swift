@@ -23,6 +23,7 @@ struct ContentView: View {
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 WorkStatusBar(queues: app.queues)
+                PlayerBar(player: app.player, toggle: shownBrowser.togglePlayback)
             }
             // 中身に任せると、長い文が出たときなどに、ウインドウがひとりでに画面より大きくなる
             .frame(minWidth: 520, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity)
@@ -37,6 +38,11 @@ struct ContentView: View {
                 break
             }
         }
+    }
+
+    /// 何も流していないときに、再生ボタンで流す場所。
+    private var shownBrowser: FileBrowser {
+        app.devices.devices.first { selection == .device($0.id) }?.browser ?? app.library.browser
     }
 
     private var sidebar: some View {

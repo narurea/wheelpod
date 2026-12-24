@@ -66,7 +66,8 @@ final class FileOutlineController: NSObject {
         outlineView.dataSource = self
         outlineView.delegate = self
         outlineView.target = self
-        outlineView.doubleAction = #selector(toggleClickedFolder)
+        outlineView.doubleAction = #selector(openClickedItem)
+        outlineView.onSpace = { [weak self] in self?.browser.togglePlayback() }
         outlineView.onReturn = { [weak self] in self?.browser.beginRenamingSelection() }
         outlineView.registerForDraggedTypes([.fileURL])
         outlineView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
@@ -133,9 +134,12 @@ final class FileOutlineController: NSObject {
         }
     }
 
-    @objc private func toggleClickedFolder() {
-        guard let node = outlineView.item(atRow: outlineView.clickedRow) as? FileNode, node.item.isFolder else { return }
-        if outlineView.isItemExpanded(node) {
+    /// フォルダは開くか閉じ、曲は再生する。
+    @objc private func openClickedItem() {
+        guard let node = outlineView.item(atRow: outlineView.clickedRow) as? FileNode else { return }
+        if !node.item.isFolder {
+            browser.play(node.item)
+        } else if outlineView.isItemExpanded(node) {
             outlineView.collapseItem(node)
         } else {
             outlineView.expandItem(node)
@@ -283,6 +287,10 @@ extension FileOutlineController: NSMenuDelegate {
         if let clicked {
             // 選んでいないものを右クリックしたら、それだけを操作する
             let nodes = outlineView.isRowSelected(outlineView.clickedRow) ? browser.selection : [clicked]
+            if nodes.count == 1, clicked.item.isFolder || SongOrder.isSong(clicked.item) {
+                menu.addItem("再生") { [browser] in browser.play(clicked.item) }
+                menu.addItem(.separator())
+            }
             for target in copyTargets {
                 menu.addItem(target.title) { [browser] in
                     target.browser.mirror(nodes.map(\.item.url), from: browser.place)
@@ -327,12 +335,14 @@ private final class MenuAction: NSObject {
 
 final class FileOutlineView: NSOutlineView {
     var onReturn: (() -> Void)?
+    var onSpace: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == "\r", event.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
-            onReturn?()
-        } else {
-            super.keyDown(with: event)
+        let hasModifiers = !event.modifierFlags.isDisjoint(with: [.command, .option, .control])
+        switch event.charactersIgnoringModifiers {
+        case "\r" where !hasModifiers: onReturn?()
+        case " " where !hasModifiers: onSpace?()
+        default: super.keyDown(with: event)
         }
     }
 }

@@ -23,20 +23,29 @@ final class DeviceMonitor {
     private(set) var devices: [ConnectedDevice] = []
 
     private let work: WorkQueue
+    private let player: Player
     private let find: @Sendable () -> [Device]
-    @ObservationIgnored private var observation: AnyCancellable?
+    @ObservationIgnored private var observations: [AnyCancellable] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
     /// - Parameter find: つながっている iPod を探す。
-    init(work: WorkQueue, find: @escaping @Sendable () -> [Device] = Device.connected) {
+    init(work: WorkQueue, player: Player, find: @escaping @Sendable () -> [Device] = Device.connected) {
         self.work = work
+        self.player = player
         self.find = find
         let center = NSWorkspace.shared.notificationCenter
-        observation = Publishers.MergeMany(
-            [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification]
-                .map { center.publisher(for: $0) }
-        )
-        .sink { [weak self] _ in self?.refresh() }
+        observations = [
+            Publishers.MergeMany(
+                [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification]
+                    .map { center.publisher(for: $0) }
+            )
+            .sink { [weak self] _ in self?.refresh() },
+            // Finder から取り出すときも、曲のファイルを閉じる
+            center.publisher(for: NSWorkspace.willUnmountNotification).sink { notification in
+                guard let volume = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+                player.stop(playing: [volume])
+            },
+        ]
         refresh()
     }
 
@@ -46,6 +55,8 @@ final class DeviceMonitor {
         refreshTask = Task {
             let found = await Self.findDevices(with: find)
             guard !Task.isCancelled else { return }
+            // 急に抜かれた iPod の曲を、流したままにしない
+            player.stop(playing: devices.map(\.id).filter { id in !found.contains { $0.url == id } })
             devices = found.map { info in
                 guard let device = devices.first(where: { $0.id == info.url }) else { return connect(info) }
                 device.info = info
@@ -55,7 +66,7 @@ final class DeviceMonitor {
     }
 
     private func connect(_ info: Device) -> ConnectedDevice {
-        let browser = FileBrowser(place: Place(kind: .device, root: info.url), work: work)
+        let browser = FileBrowser(place: Place(kind: .device, root: info.url), work: work, player: player)
         browser.onSizeChange = { [weak self] in self?.refresh() }
         return ConnectedDevice(info: info, browser: browser)
     }
@@ -68,6 +79,8 @@ final class DeviceMonitor {
     func eject(_ device: ConnectedDevice) async {
         device.isEjecting = true
         defer { device.isEjecting = false }
+        // 曲のファイルを開いたままだと、取り出せない
+        player.stop(playing: [device.id])
         do {
             try await FileManager.default.unmountVolume(
                 at: device.info.url, options: [.allPartitionsAndEjectDisk, .withoutUI]

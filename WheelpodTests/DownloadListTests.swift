@@ -13,7 +13,7 @@ final class DownloadListTests {
     init() throws {
         folder = URL.temporaryDirectory.appending(component: "WheelpodTests-\(UUID().uuidString)")
         let tools = Toolbox(bundled: try #require(testTools), updates: folder.appending(component: "Updates"))
-        library = Library(folder: folder.appending(component: "Library"), work: copying)
+        library = Library(folder: folder.appending(component: "Library"), work: copying, player: Player())
         downloads = DownloadList(library: library, tools: { tools })
         server = try TestServer(folder: folder.appending(component: "Site"), deno: tools.deno)
         for name in ["one.wav", "two.wav"] { try server.add(TestServer.tone, as: name) }
@@ -35,7 +35,7 @@ final class DownloadListTests {
         let iPod = Place(kind: .device, root: folder.appending(component: "iPod"))
         try FileManager.default.createDirectory(at: iPod.root, withIntermediateDirectories: true)
         try Data("画像".utf8).write(to: song.deletingLastPathComponent().appending(component: "cover.jpg"))
-        downloads.copy([item], to: FileBrowser(place: iPod, work: copying))
+        downloads.copy([item], to: FileBrowser(place: iPod, work: copying, player: Player()))
         try await wait { !self.copying.isBusy }
         let copied = try FileItem.contents(of: iPod.musicFolder.appending(path: "だれか/アルバム"))
         #expect(Set(copied.map(\.name)) == ["かな.m4a", "cover.jpg"])

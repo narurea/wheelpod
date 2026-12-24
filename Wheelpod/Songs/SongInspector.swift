@@ -109,7 +109,7 @@ struct SongInspector: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     let tags = info?.tags ?? SongTags()
-                    Text(tags.title.isEmpty ? file.name : tags.title)
+                    Text(info?.title(for: file) ?? file.name)
                         .font(.headline)
                     Group {
                         if !tags.artist.isEmpty { Text(tags.artist) }

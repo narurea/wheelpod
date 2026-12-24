@@ -7,6 +7,7 @@ import Testing
 final class FileOutlineTests {
     private let folder = URL.temporaryDirectory.appending(component: "WheelpodTests-\(UUID().uuidString)")
     private let work = WorkQueue()
+    private let player = Player()
     private let library: FileBrowser
     private let device: FileBrowser
     private let controller: FileOutlineController
@@ -16,8 +17,8 @@ final class FileOutlineTests {
 
     init() async throws {
         _ = NSApplication.shared
-        library = FileBrowser(place: Place(kind: .library, root: folder.appending(component: "Library")), work: work)
-        device = FileBrowser(place: Place(kind: .device, root: folder.appending(component: "iPod")), work: work)
+        library = FileBrowser(place: Place(kind: .library, root: folder.appending(component: "Library")), work: work, player: player)
+        device = FileBrowser(place: Place(kind: .device, root: folder.appending(component: "iPod")), work: work, player: player)
         controller = FileOutlineController(browser: library)
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: .titled, backing: .buffered, defer: true
@@ -140,13 +141,27 @@ final class FileOutlineTests {
         let menu = try #require(outline.menu(for: click))
         controller.menuNeedsUpdate(menu)
         #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
-            "iPod にコピー", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
+            "再生", "iPod にコピー", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
         ])
 
-        let item = try #require(menu.items.first)
+        let item = try #require(menu.items.first { $0.title == "iPod にコピー" })
         NSApp.sendAction(try #require(item.action), to: item.target, from: item)
         try await wait { !self.work.isBusy && self.exists("iPod/Music/Other/a.mp3") }
         #expect(!exists("iPod/Music/Artist"))
+    }
+
+    @Test func スペースキーで_選んだ曲を再生する() async throws {
+        try await open("Music", "Artist")
+        outline.selectRowIndexes([try row("02 夜.mp3")], byExtendingSelection: false)
+        outline.keyDown(with: try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49
+        )))
+        #expect(player.song?.name == "02 夜.mp3")
+
+        // フォルダなら、最初の曲から
+        library.play(try node("Other").item)
+        try await wait { self.player.song?.name == "a.mp3" }
     }
 
     // MARK: - 道具

@@ -5,6 +5,7 @@ import Observation
 @Observable
 final class AppModel {
     let work: WorkQueue
+    let player: Player
     let library: Library
     let devices: DeviceMonitor
     let downloads: DownloadList
@@ -15,8 +16,9 @@ final class AppModel {
         libraryFolder: URL = Library.savedFolder, findDevices: @escaping @Sendable () -> [Device] = Device.connected
     ) {
         work = WorkQueue()
-        library = Library(folder: libraryFolder, work: work)
-        devices = DeviceMonitor(work: work, find: findDevices)
+        player = Player()
+        library = Library(folder: libraryFolder, work: work, player: player)
+        devices = DeviceMonitor(work: work, player: player, find: findDevices)
         downloads = DownloadList(library: library)
         updater = AppUpdater(waitingFor: [work, downloads.queue])
     }

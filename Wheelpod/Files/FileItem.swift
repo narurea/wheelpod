@@ -22,7 +22,7 @@ nonisolated struct FileItem: Hashable, Sendable {
     /// 大きさや変更日を調べていないフォルダ。
     init(folder url: URL) {
         self.url = url
-        name = url.lastPathComponent.precomposedStringWithCanonicalMapping
+        name = Self.name(of: url)
         isFolder = true
         size = 0
         modified = .distantPast
@@ -30,11 +30,17 @@ nonisolated struct FileItem: Hashable, Sendable {
 
     private init(url: URL, values: URLResourceValues) {
         self.url = url
-        name = url.lastPathComponent.precomposedStringWithCanonicalMapping
+        name = Self.name(of: url)
         isFolder = values.isDirectory ?? false
         size = Int64(values.fileSize ?? 0)
         modified = values.contentModificationDate ?? .distantPast
     }
+
+    static func name(of url: URL) -> String {
+        url.lastPathComponent.precomposedStringWithCanonicalMapping
+    }
+
+    var order: FileOrder { FileOrder(isFolder: isFolder, name: name) }
 
     /// フォルダの中身。フォルダを先に、名前の順に並べる。
     ///
@@ -46,9 +52,17 @@ nonisolated struct FileItem: Hashable, Sendable {
                 guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
                 return FileItem(url: folder.appending(component: url.lastPathComponent), values: values)
             }
-            .sorted { first, second in
-                if first.isFolder != second.isFolder { return first.isFolder }
-                return first.name.localizedStandardCompare(second.name) == .orderedAscending
-            }
+            .sorted { $0.order < $1.order }
+    }
+}
+
+/// 一覧での順番。フォルダを先に、名前の順に並べる。
+nonisolated struct FileOrder: Comparable {
+    let isFolder: Bool
+    let name: String
+
+    static func < (first: FileOrder, second: FileOrder) -> Bool {
+        if first.isFolder != second.isFolder { return first.isFolder }
+        return first.name.localizedStandardCompare(second.name) == .orderedAscending
     }
 }

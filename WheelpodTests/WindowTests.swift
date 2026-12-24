@@ -37,7 +37,7 @@ final class WindowTests {
         // 情報欄のある画面では、中身と情報欄の分割。上端から始まらないと、タイトルバーの背景が一覧に重なる
         let pane = try #require(splitViews(in: window).last)
         let paneHeight = pane.frame.height
-        #expect(paneHeight == window.contentView?.frame.height)
+        #expect(pane.convert(pane.bounds, to: nil).maxY == window.contentView?.frame.height)
 
         // 長い文が出ても、ひとりでに大きくならず、下の欄が中身に重ならない
         showWork(in: app)
