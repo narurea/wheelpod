@@ -61,11 +61,14 @@ struct SongInspector: View {
     @State private var loaded: (file: FileItem, info: SongInfo?)?
 
     var body: some View {
-        Group {
+        // `Group` だと、中身が切り替わるときに `task` が取り消されて、情報が出ないことがある
+        ZStack {
             if file == nil {
                 ContentUnavailableView("曲を選ぶと、情報が出ます", systemImage: "music.note")
             } else if let loaded {
                 details(of: loaded.file, loaded.info)
+            } else {
+                ProgressView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,6 +106,7 @@ struct SongInspector: View {
                             Spacer()
                             Text(row.value)
                                 .multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }

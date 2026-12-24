@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import Testing
 
 /// 本物の `NSOutlineView` で、一覧の動きを確かめる。ウインドウは画面に出さない。
@@ -82,6 +83,19 @@ final class FileOutlineTests {
         try await wait { self.names.contains("昼？.mp3") }
         #expect(exists("Library/Music/Artist/昼？.mp3"))
         #expect(!exists("Library/Music/Artist/01 朝.mp3"))
+    }
+
+    @Test func 選んだまま名前を変えると_情報欄に伝わる() async throws {
+        try write("Library/朝.mp3")
+        await library.refresh()
+        let song = try node("朝.mp3")
+        outline.selectRowIndexes([try row("朝.mp3")], byExtendingSelection: false)
+        try await confirmation { change in
+            withObservationTracking { _ = library.selection.first?.item } onChange: { change() }
+            library.rename(song, to: "昼.mp3")
+            try await wait { self.names.contains("昼.mp3") }
+        }
+        #expect(library.selection.map(\.item.name) == ["昼.mp3"])
     }
 
     @Test func 作ったフォルダに_すぐ名前を付けられる() async throws {

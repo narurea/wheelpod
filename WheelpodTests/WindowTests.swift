@@ -6,7 +6,7 @@ final class AppUpdater {
     init(waitingFor queues: [WorkQueue]) {}
 }
 
-/// ウインドウの大きさを変えても、中身が隠れないことを確かめる。ウインドウは画面に出さない。
+/// 本物のウインドウで、中身が隠れないことと、選んだ曲の情報が出ることを確かめる。ウインドウは画面に出さない。
 @Suite(.serialized, .timeLimit(.minutes(1)))
 final class WindowTests {
     nonisolated enum Screen: CaseIterable {
@@ -31,10 +31,8 @@ final class WindowTests {
     @Test(arguments: Screen.allCases)
     func 作業の結果がたまっても_中身が隠れない(_ screen: Screen) async throws {
         let app = try await makeApp(for: screen)
-        let window = NSWindow(contentViewController: NSHostingController(rootView: ContentView(app: app, selection: item(for: screen))))
-        window.isReleasedWhenClosed = false
+        let window = try await openWindow(for: screen, of: app)
         defer { window.close() }
-        try await resize(window, to: NSSize(width: 1000, height: 640))
         let size = window.frame.size
         // 情報欄のある画面では、中身と情報欄の分割。上端から始まらないと、タイトルバーの背景が一覧に重なる
         let pane = try #require(splitViews(in: window).last)
@@ -65,6 +63,30 @@ final class WindowTests {
         for queue in app.queues { await queue.cancelAll() }
     }
 
+    @Test(arguments: [Screen.device, .library])
+    func 曲を選ぶと_情報が出る(_ screen: Screen) async throws {
+        for place in ["iPod", "Library"] {
+            try TestServer.tone.write(to: folder.appending(path: "\(place)/音.wav"))
+        }
+        let window = try await openWindow(for: screen, of: makeApp(for: screen))
+        defer { window.close() }
+        let list = try #require(views(in: window.contentView).lazy.compactMap { $0 as? FileOutlineView }.first)
+        let panel = try #require(splitViews(in: window).last?.arrangedSubviews.last)
+        // 情報は、スクロールできる欄に出る
+        var showsInfo: Bool { views(in: panel).contains { $0 is NSScrollView } }
+        #expect(!showsInfo)
+
+        for _ in 0..<25 where list.numberOfRows < 2 { try await settle(window) }
+        let song = try #require((0..<list.numberOfRows).first { (list.item(atRow: $0) as? FileNode)?.item.name == "音.wav" })
+        list.selectRowIndexes([song], byExtendingSelection: false)
+        for _ in 0..<25 where !showsInfo { try await settle(window) }
+        #expect(showsInfo)
+
+        list.selectRowIndexes([], byExtendingSelection: false)
+        try await settle(window)
+        #expect(!showsInfo)
+    }
+
     // MARK: - 道具
 
     private func makeApp(for screen: Screen) async throws -> AppModel {
@@ -81,6 +103,14 @@ final class WindowTests {
             app.downloads.selection = [app.downloads.insert(try #require(VideoInfo(json: Data(json.utf8)))).id]
         }
         return app
+    }
+
+    private func openWindow(for screen: Screen, of app: AppModel) async throws -> NSWindow {
+        let view = ContentView(app: app, selection: item(for: screen))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.isReleasedWhenClosed = false
+        try await resize(window, to: NSSize(width: 1000, height: 640))
+        return window
     }
 
     private func item(for screen: Screen) -> SidebarItem {
