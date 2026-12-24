@@ -11,6 +11,7 @@ final class AppModel {
     let downloads: DownloadList
     let updater: AppUpdater
     let downloaderUpdater = DownloaderUpdater()
+    let autoOpen = AutoOpen()
 
     init(
         libraryFolder: URL = Library.savedFolder, findDevices: @escaping @Sendable () -> [Device] = Device.connected

@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,7 +9,30 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var updater = app.updater
+        @Bindable var autoOpen = app.autoOpen
         Form {
+            Section("iPod") {
+                Toggle(isOn: $autoOpen.isOn) {
+                    Text("つないだら Wheelpod を開く")
+                    Text("Rockbox の入った iPod をつないだときだけ、自動で開きます。")
+                }
+                if autoOpen.isBlocked {
+                    LabeledContent {
+                        Button("システム設定を開く") { SMAppService.openSystemSettingsLoginItems() }
+                    } label: {
+                        Text("macOS の設定で止められています")
+                        Text("「バックグラウンドでの実行を許可」の Wheelpod をオンにしてください。")
+                    }
+                } else if let problem = autoOpen.problem {
+                    LabeledContent {
+                        Button("やり直す", action: autoOpen.apply)
+                    } label: {
+                        Text("自動で開くように設定できませんでした")
+                        Text(problem)
+                    }
+                }
+            }
+
             Section("ライブラリ") {
                 LabeledContent {
                     Button("変更…") { isChoosingFolder = true }
@@ -51,5 +75,10 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+        // システム設定で許可して戻ってきたときも、表示を直す
+        .onAppear(perform: autoOpen.checkPermission)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            autoOpen.checkPermission()
+        }
     }
 }

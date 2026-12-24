@@ -1,6 +1,16 @@
 import SwiftUI
 
 @main
+enum Launcher {
+    static func main() {
+        if CommandLine.arguments.contains(NewDiskCheck.argument) {
+            NewDiskCheck.run()
+        } else {
+            WheelpodApp.main()
+        }
+    }
+}
+
 struct WheelpodApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
@@ -38,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Toolbox.removeUnusedUpdates()
         nowPlaying = NowPlaying(player: app.player)
+        app.autoOpen.apply()
     }
 
     /// コピーやダウンロードの途中で終了しようとしたら、確認する。

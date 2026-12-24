@@ -25,9 +25,11 @@
 			membershipExceptions = (
 				AppModel.swift,
 				ContentView.swift,
+				Device/AutoOpen.swift,
 				Device/Device.swift,
 				Device/DeviceMonitor.swift,
 				Device/DeviceView.swift,
+				Device/NewDiskCheck.swift,
 				Downloads/DownloadList.swift,
 				Downloads/DownloadProblem.swift,
 				Downloads/DownloadsView.swift,
