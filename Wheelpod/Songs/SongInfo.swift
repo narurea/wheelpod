@@ -8,7 +8,12 @@ nonisolated struct SongInfo: Sendable {
     var duration: Double?
     /// 音声の形式。「AAC・128 kbps・44.1 kHz」など。
     var format: String
-    var artwork: Data?
+    /// 曲のファイルに入っているジャケット。
+    var embeddedArtwork: Data?
+    /// 同じフォルダに置いてあるジャケット。
+    var folderArtwork: Data?
+
+    var artwork: Data? { embeddedArtwork ?? folderArtwork }
 
     private static let codecNames: [AudioFormatID: String] = [
         kAudioFormatMPEG4AAC: "AAC", kAudioFormatMPEG4AAC_HE: "HE-AAC", kAudioFormatMPEGLayer3: "MP3",
@@ -60,7 +65,7 @@ nonisolated struct SongInfo: Sendable {
         return SongInfo(
             tags: tags, genre: await text(item(.iTunesMetadataUserGenre, .id3MetadataContentType)),
             duration: duration.seconds.isFinite ? duration.seconds : nil, format: format.joined(separator: "・"),
-            artwork: (try? await item(.commonIdentifierArtwork)?.load(.dataValue)) ?? folderArtwork(for: file)
+            embeddedArtwork: try? await item(.commonIdentifierArtwork)?.load(.dataValue), folderArtwork: folderArtwork(for: file)
         )
     }
 

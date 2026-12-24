@@ -32,6 +32,14 @@ private struct InfoPanel<Panel: View>: ViewModifier {
 struct ArtworkView: View {
     let image: Image?
 
+    init(image: Image?) {
+        self.image = image
+    }
+
+    init(data: Data?) {
+        image = data.flatMap { NSImage(data: $0) }.map { Image(nsImage: $0) }
+    }
+
     var body: some View {
         Rectangle()
             .fill(.quaternary)
@@ -55,10 +63,18 @@ struct ArtworkView: View {
 
 /// 選んだファイルの、曲名やジャケットなど。
 struct SongInspector: View {
+    private struct Editing: Identifiable {
+        let id = UUID()
+        let file: FileItem
+        let info: SongInfo
+    }
+
     let file: FileItem?
+    let edit: (FileItem, SongChanges) -> Void
 
     /// 読み込み終わった情報。選び直したときは、次の情報を読み込むまで前のものを出しておく。
     @State private var loaded: (file: FileItem, info: SongInfo?)?
+    @State private var editing: Editing?
 
     var body: some View {
         // `Group` だと、中身が切り替わるときに `task` が取り消されて、情報が出ないことがある
@@ -80,13 +96,16 @@ struct SongInspector: View {
             let info = await SongInfo.read(from: file.url)
             if !Task.isCancelled { loaded = (file, info) }
         }
+        .sheet(item: $editing) { editing in
+            SongEditor(info: editing.info) { edit(editing.file, $0) }
+        }
     }
 
     private func details(of file: FileItem, _ info: SongInfo?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let info {
-                    ArtworkView(image: info.artwork.flatMap { NSImage(data: $0) }.map { Image(nsImage: $0) })
+                    ArtworkView(data: info.artwork)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     let tags = info?.tags ?? SongTags()
@@ -97,6 +116,15 @@ struct SongInspector: View {
                         if !tags.album.isEmpty { Text(tags.album) }
                     }
                     .foregroundStyle(.secondary)
+                }
+                if let info {
+                    if SongFile.canEdit(file.url) {
+                        Button("編集…", systemImage: "pencil") { editing = Editing(file: file, info: info) }
+                    } else {
+                        Text("曲名などを変えられるのは、MP3 と M4A の曲です。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 VStack(spacing: 6) {
                     ForEach(rows(for: file, info), id: \.label) { row in

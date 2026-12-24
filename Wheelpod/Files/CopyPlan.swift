@@ -54,6 +54,18 @@ nonisolated struct CopyPlan: Sendable {
         }
     }
 
+    /// 名前はそのままで、中身だけを入れ替える。
+    init(replacing files: [(new: URL, old: URL)], in place: Place) {
+        destination = place
+        for (new, old) in files {
+            if let item = FileItem(url: new), let existing = FileItem(url: old) {
+                conflicts.append(File(item: item, destination: old, replacedSize: existing.size))
+            } else {
+                problems.append(FileProblem(name: old.lastPathComponent, reason: "見つかりません。"))
+            }
+        }
+    }
+
     private mutating func add(_ item: FileItem, to folder: URL) throws {
         try Task.checkCancellation()
         let target = folder.appending(component: PortableName.make(from: item.name))

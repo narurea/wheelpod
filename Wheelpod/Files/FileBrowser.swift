@@ -159,6 +159,36 @@ final class FileBrowser {
         }
     }
 
+    /// 曲名やジャケットなどを変える。
+    func edit(_ song: FileItem, _ changes: SongChanges) {
+        work.add("曲の情報を変えています") { [self] work in
+            work.detail = song.name
+            let report: WorkReport?
+            do {
+                try await SongFile.apply(changes, to: song, in: place)
+                report = WorkReport(
+                    title: "「\(song.name)」の情報を変えました",
+                    message: place.kind == .library
+                        ? "変える前のファイルは、ゴミ箱にあります。iPod の曲も変えるには、もう一度 iPod にコピーしてください。"
+                        : "Mac のライブラリにある曲は、変わっていません。" + Self.databaseHint
+                )
+            } catch is CancellationError {
+                report = nil
+            } catch {
+                report = WorkReport(
+                    title: "「\(song.name)」の情報を変えられませんでした", message: explanation(of: error), isWarning: true
+                )
+            }
+            await refresh()
+            onSizeChange()
+            return report
+        }
+    }
+
+    /// Rockbox は、データベースを自動では更新しない。
+    private static let databaseHint =
+        "iPod の「データベース」に出すには、iPod で「設定」→「一般設定」→「データベース」→「更新する」を選んでください。"
+
     // MARK: - コピーと移動
 
     /// `urls` を `folder` に落としたときの動作。
@@ -275,8 +305,7 @@ final class FileBrowser {
             notes.append("\(result.problems.count) 個はコピーできませんでした。")
         }
         if place.kind == .device, result.copiedCount > 0 {
-            // Rockbox は、データベースを自動では更新しない
-            notes.append("iPod の「データベース」に出すには、iPod で「設定」→「一般設定」→「データベース」→「更新する」を選んでください。")
+            notes.append(Self.databaseHint)
         }
         return WorkReport(
             title: title,
