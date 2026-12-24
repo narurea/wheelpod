@@ -74,8 +74,11 @@ nonisolated final class DownloadTests: Sendable {
         #expect(cover.range(of: Data([0xFF, 0xC0, 0x00, 0x11])) != nil)
         #expect(cover.range(of: Data([0xFF, 0xC2, 0x00, 0x11])) == nil)
         if format == .m4a {
-            let source = try Data(contentsOf: server.folder.appending(component: "tone.m4a"))
-            #expect(abs(soundSize(try Data(contentsOf: song)) - soundSize(source)) < 16)
+            // 中身は元と同じ。曲の終わりより後ろにある、再生されない部分だけは省かれる
+            let source = try sound(in: server.folder.appending(component: "tone.m4a"))
+            let copy = try sound(in: song)
+            #expect(source.starts(with: copy))
+            #expect(source.count - copy.count < 1_000)
         }
     }
 
@@ -118,9 +121,12 @@ nonisolated final class DownloadTests: Sendable {
         (try? FileItem.contents(of: library.root.appending(path: path)).map(\.name)) ?? []
     }
 
-    /// MP4 の中の、音声の部分（`mdat`）の大きさ。
-    private func soundSize(_ data: Data) -> Int {
-        guard let range = data.range(of: Data("mdat".utf8)) else { return 0 }
-        return data[(range.lowerBound - 4)..<range.lowerBound].reduce(0) { $0 << 8 | Int($1) }
+    /// MP4 の中の、音声の部分（`mdat`）。
+    private func sound(in file: URL) throws -> Data {
+        let data = try Data(contentsOf: file)
+        let name = try #require(data.range(of: Data("mdat".utf8)))
+        // 名前の前に、大きさと名前の8バイトを含めた長さが書いてある
+        let size = data[(name.lowerBound - 4)..<name.lowerBound].reduce(0) { $0 << 8 | Int($1) }
+        return data[name.upperBound...].prefix(size - 8)
     }
 }

@@ -41,6 +41,9 @@ struct ArtworkView: View {
                         .scaledToFill()
                 } else {
                     Image(systemName: "music.note")
+                        .resizable()
+                        .scaledToFit()
+                        .scaleEffect(0.4)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -93,7 +96,13 @@ struct SongInspector: View {
                 }
                 VStack(spacing: 6) {
                     ForEach(rows(for: file, info), id: \.label) { row in
-                        LabeledContent(row.label, value: row.value)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(row.label)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(row.value)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                 }
                 .font(.callout)
