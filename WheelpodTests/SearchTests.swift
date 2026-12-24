@@ -65,7 +65,8 @@ final class SearchTests {
         await search("01 lemon")
         #expect(found == ["01 Lemon.mp3", "01 Lemon.mp3"])
         let nodes = try #require(library.results?.children)
-        #expect(nodes.map { library.location(of: $0.item) } == ["別の人", "米津玄師/STRAY SHEEP"])
+        // 漢字の名前の並び順は、Mac の言語によって違う
+        #expect(Set(nodes.map { library.location(of: $0.item) }) == ["別の人", "米津玄師/STRAY SHEEP"])
 
         // 読み込み直すと、なくなったものが消えて、残ったものは同じもののまま
         try FileManager.default.removeItem(at: nodes[0].item.url)

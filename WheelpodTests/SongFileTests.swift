@@ -224,8 +224,8 @@ nonisolated final class SongFileTests: Sendable {
         #expect(first.tags == SongTags(title: "一", artist: "C", album: "Z", track: "1"))
         #expect(second.tags == SongTags(title: "二", artist: "C", album: "Z", albumArtist: "V", track: "2"))
         let report = try #require(await work.reports.first)
-        #expect(await report.title == "2 曲の情報を変えました")
-        #expect(await report.problems.map(\.name) == ["3.mp3"])
+        #expect(report.title == "2 曲の情報を変えました")
+        #expect(report.problems.map(\.name) == ["3.mp3"])
 
         // 同じ内容なら、ファイルに触らない
         let date = FileItem(url: songs[0].url)?.modified

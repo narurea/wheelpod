@@ -15,17 +15,18 @@ struct SongEditSheet: View {
             if let original {
                 SongEditor(original: original, save: save)
             } else {
+                // あとから大きくすると、中身がはみ出すことがあるので、先に同じ大きさにしておく
+                SongEditor(original: blank, save: save)
+                    .hidden()
                 VStack(spacing: 12) {
                     ProgressView("曲の情報を読んでいます", value: Double(readCount), total: Double(songs.count))
                         .frame(width: 280)
                     Button("キャンセル") { dismiss() }
                         .keyboardShortcut(.cancelAction)
                 }
-                .padding(20)
             }
         }
         .frame(width: 560)
-        .frame(minHeight: 260)
         .task {
             var common: CommonInfo?
             for song in songs {
@@ -35,10 +36,16 @@ struct SongEditSheet: View {
                 // 読めない曲は、書き換えるときに知らせる
                 if let info { common = common?.combined(with: info) ?? CommonInfo(info) }
             }
-            var result = common ?? CommonInfo(SongInfo(format: ""))
+            var result = common ?? blank
             result.songCount = songs.count
             original = result
         }
+    }
+
+    private var blank: CommonInfo {
+        var info = CommonInfo(SongInfo(format: ""))
+        info.songCount = songs.count
+        return info
     }
 }
 
@@ -157,9 +164,9 @@ struct SongEditor: View {
     private var artwork: some View {
         VStack(spacing: 8) {
             ArtworkView(data: newArtwork ?? original.artwork)
-                .frame(width: 160)
+                .frame(width: 160, height: 160)
             Button("画像を選ぶ…") { isChoosingImage = true }
-            Text(original.hasSameArtwork || newArtwork != nil ? "画像のドラッグもできます" : "いまは、曲によって違います。画像のドラッグもできます")
+            Text(original.hasSameArtwork || newArtwork != nil ? "画像のドラッグもできます" : "いまは、曲によって違います")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
