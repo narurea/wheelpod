@@ -149,7 +149,7 @@ struct DownloadsView: View {
             Section("動画") { formatChoices(MediaFormat.videos) }
         }
         .fixedSize()
-        .help("M4A は、YouTube の音声を変換せずに保存します。動画は、iPod にコピーするときに iPod 用に変換します")
+        .help("M4A は、YouTube の音声を変換せずに保存します。動画は 1080p までで、iPod にコピーするときに iPod 用に変換します")
     }
 
     private func formatChoices(_ formats: [MediaFormat]) -> some View {

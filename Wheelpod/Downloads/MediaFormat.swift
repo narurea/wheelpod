@@ -19,7 +19,7 @@ nonisolated enum MediaFormat: String, CaseIterable, Identifiable, Sendable {
         case .mp3At320: "MP3 320 kbps"
         case .mp3At192: "MP3 192 kbps"
         case .mp3At128: "MP3 128 kbps"
-        case .mp4: "動画 MP4（1080p まで）"
+        case .mp4: "動画 MP4"
         }
     }
 

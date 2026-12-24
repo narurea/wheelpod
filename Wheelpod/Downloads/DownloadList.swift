@@ -109,12 +109,13 @@ final class DownloadList {
     private(set) var lookups: [LinkLookup] = []
     var selection: Set<DownloadItem.ID> = []
     var format: MediaFormat {
-        didSet { UserDefaults.standard.set(format.rawValue, forKey: Self.formatKey) }
+        didSet { defaults.set(format.rawValue, forKey: Self.formatKey) }
     }
     /// ダウンロードの間も iPod へコピーできるように、コピーとは別にする。
     let queue = WorkQueue()
 
     private let library: Library
+    private let defaults: UserDefaults
     private let tools: () -> Toolbox
     private let lyricsSearch: LyricsSearch
     private let spotify: SpotifyReader
@@ -123,14 +124,16 @@ final class DownloadList {
     /// - Parameter tools: 使うツール。途中で yt-dlp を更新することがあるので、始めるたびに調べる。
     init(
         library: Library, tools: @escaping () -> Toolbox = { .current }, lyricsSearch: LyricsSearch = LyricsSearch(),
-        spotify: SpotifyReader = SpotifyReader(), videoSearch: VideoSearch = VideoSearch()
+        spotify: SpotifyReader = SpotifyReader(), videoSearch: VideoSearch = VideoSearch(),
+        defaults: UserDefaults = .standard
     ) {
         self.library = library
+        self.defaults = defaults
         self.tools = tools
         self.lyricsSearch = lyricsSearch
         self.spotify = spotify
         self.videoSearch = videoSearch
-        let saved = UserDefaults.standard.string(forKey: Self.formatKey)
+        let saved = defaults.string(forKey: Self.formatKey)
         format = saved.flatMap(MediaFormat.init) ?? .m4a
     }
 

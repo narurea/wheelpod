@@ -1,6 +1,11 @@
 import Foundation
 import Testing
 
+/// 同時に動くほかのテストと、選んだ形式などが混ざらないようにする。
+func defaults(for folder: URL) throws -> UserDefaults {
+    try #require(UserDefaults(suiteName: folder.lastPathComponent))
+}
+
 /// 一覧に加えてからダウンロードが終わるまでの流れを、本物のツールで確かめる。
 @Suite(.enabled(if: testTools != nil), .serialized, .timeLimit(.minutes(2)))
 final class DownloadListTests {
@@ -16,11 +21,12 @@ final class DownloadListTests {
         library = Library(folder: folder.appending(component: "Library"), work: copying, player: Player())
         server = try TestServer(folder: folder.appending(component: "Site"), deno: tools.deno)
         let lyrics = LyricsSearch(server: try #require(URL(string: server.address)))
-        downloads = DownloadList(library: library, tools: { tools }, lyricsSearch: lyrics)
+        downloads = DownloadList(library: library, tools: { tools }, lyricsSearch: lyrics, defaults: try defaults(for: folder))
         for name in ["one.wav", "two.wav"] { try server.add(TestServer.tone, as: name) }
     }
 
     deinit {
+        UserDefaults.standard.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -46,8 +52,6 @@ final class DownloadListTests {
     }
 
     @Test func 動画としてダウンロードすると_題名だけを使う() async throws {
-        let format = downloads.format
-        defer { downloads.format = format }
         try server.add(TestServer.clip, as: "clip.mp4")
         let item = try #require(try await add("clip.mp4").first)
         item.tags = SongTags(title: "曲名", artist: "だれか")

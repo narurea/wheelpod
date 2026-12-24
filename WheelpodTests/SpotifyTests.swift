@@ -74,12 +74,14 @@ final class SpotifyTests {
         reader = SpotifyReader(server: address)
         search = VideoSearch(music: address, youtube: { _ in "\(address)/one.wav" })
         downloads = DownloadList(
-            library: library, tools: { tools }, lyricsSearch: LyricsSearch(server: address), spotify: reader, videoSearch: search
+            library: library, tools: { tools }, lyricsSearch: LyricsSearch(server: address), spotify: reader, videoSearch: search,
+            defaults: try defaults(for: folder)
         )
         for name in ["one.wav", "two.wav"] { try server.add(TestServer.tone, as: name) }
     }
 
     deinit {
+        UserDefaults.standard.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
     }
 
