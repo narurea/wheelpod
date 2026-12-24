@@ -20,6 +20,8 @@ final class FileBrowser {
     @ObservationIgnored weak var outline: FileOutlineController?
     /// コピーや削除で、空き容量が変わったときに呼ぶ。
     @ObservationIgnored var onSizeChange: () -> Void = {}
+    /// 名前や場所を変えたときに呼ぶ。
+    @ObservationIgnored var onMove: ([(from: URL, to: URL)]) -> Void = { _ in }
     private let work: WorkQueue
     private let player: Player
 
@@ -139,7 +141,9 @@ final class FileBrowser {
         Task {
             if !name.isEmpty, name != node.item.name {
                 do {
-                    node.item = try await FileOperations.rename(node.item, to: name, in: place)
+                    let renamed = try await FileOperations.rename(node.item, to: name, in: place)
+                    onMove([(node.item.url, renamed.url)])
+                    node.item = renamed
                 } catch {
                     await ask("名前を変更できませんでした", explanation(of: error), buttons: ["OK"])
                 }
@@ -226,7 +230,8 @@ final class FileBrowser {
 
     func move(_ urls: [URL], into folder: FileNode) {
         Task {
-            let problems = await FileOperations.move(urls, into: folder.item.url, of: place)
+            let (moved, problems) = await FileOperations.move(urls, into: folder.item.url, of: place)
+            onMove(moved)
             await refresh()
             guard let first = problems.first else { return }
             let others = problems.count > 1 ? "（ほかに \(problems.count - 1) 個）" : ""
@@ -240,17 +245,20 @@ final class FileBrowser {
         return root.children?.first { $0.item.isFolder && $0.item.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
+    /// コピーのあとに行うこと。コピー先のファイルを受け取り、結果の題名を返す。
+    typealias CopyFollowUp = ([URL]) async -> String?
+
     /// `folder` の中にコピーする。
-    func add(_ urls: [URL], into folder: URL) {
-        copy(urls.map { CopySource(url: $0, folder: folder) })
+    func add(_ urls: [URL], into folder: URL, then followUp: CopyFollowUp? = nil) {
+        copy(urls.map { CopySource(url: $0, folder: folder) }, then: followUp)
     }
 
     /// ほかの場所にあるものを、同じ階層にコピーする。
-    func mirror(_ urls: [URL], from other: Place) {
-        copy(CopySource.mirroring(urls, from: other, to: place))
+    func mirror(_ urls: [URL], from other: Place, then followUp: CopyFollowUp? = nil) {
+        copy(CopySource.mirroring(urls, from: other, to: place), then: followUp)
     }
 
-    private func copy(_ sources: [CopySource]) {
+    private func copy(_ sources: [CopySource], then followUp: CopyFollowUp?) {
         guard !sources.isEmpty else { return }
         work.add(place.kind == .library ? "Mac のライブラリにコピーしています" : "iPod にコピーしています") { [self] work in
             let plan: CopyPlan
@@ -284,7 +292,11 @@ final class FileBrowser {
             let result = await running
             await refresh()
             onSizeChange()
-            return report(on: result)
+            var report = report(on: result)
+            if result.interruption != .cancelled, let title = await followUp?(plan.targets) {
+                report.addTitle(title)
+            }
+            return report
         }
     }
 

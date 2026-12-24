@@ -1,16 +1,28 @@
 import SwiftUI
 
-/// つないだ iPod の画面。
+/// つないだ iPod の、ファイルかプレイリストの画面。
 struct DeviceView: View {
     let device: ConnectedDevice
     let app: AppModel
+    let showsPlaylists: Bool
 
     var body: some View {
         Group {
             if let rockbox = device.info.rockbox {
-                FileBrowserView(browser: device.browser, copyTargets: app.copyTargets(from: device.browser)) {
-                    DeviceHeader(device: device.info, rockbox: rockbox)
-                    Divider()
+                if showsPlaylists {
+                    PlaylistsView(playlists: device.playlists) { urls, id, entry in
+                        app.add(urls, to: id, before: entry, in: device.playlists)
+                    } makePicker: {
+                        FileBrowser(place: device.browser.place, work: app.work, player: app.player)
+                    }
+                } else {
+                    FileBrowserView(
+                        browser: device.browser, copyTargets: app.copyTargets(from: device.browser),
+                        playlistTargets: app.playlistTargets(from: device.browser)
+                    ) {
+                        DeviceHeader(device: device.info, rockbox: rockbox)
+                        Divider()
+                    }
                 }
             } else {
                 accessMessage

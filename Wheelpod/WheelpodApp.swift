@@ -42,7 +42,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// コピーやダウンロードの途中で終了しようとしたら、確認する。
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard app.queues.contains(where: \.isBusy) else { return .terminateNow }
+        guard app.queues.contains(where: \.isBusy) else {
+            let playlists = app.devices.devices.map(\.playlists).filter(\.isBusy)
+            guard !playlists.isEmpty else { return .terminateNow }
+            // プレイリストの書き込みは、すぐに終わる
+            Task {
+                for playlists in playlists { await playlists.finish() }
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
         let alert = NSAlert()
         alert.messageText = "まだ作業が終わっていません"
         alert.informativeText = "終了すると、残りは中止します。途中のファイルが壊れたまま残ることはありません。"

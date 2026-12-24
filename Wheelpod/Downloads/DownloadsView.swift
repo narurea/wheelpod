@@ -4,6 +4,7 @@ import SwiftUI
 struct DownloadsView: View {
     @Bindable var downloads: DownloadList
     let copyTargets: [CopyTarget]
+    let playlistTargets: [PlaylistTarget]
 
     @State private var linkText = ""
     @FocusState private var isLinkFocused: Bool
@@ -108,6 +109,7 @@ struct DownloadsView: View {
             ForEach(copyTargets) { target in
                 Button(target.title) { downloads.copy(items, to: target.browser) }
             }
+            AddToPlaylistMenu(targets: playlistTargets) { playlists, id in downloads.add(items, to: id, in: playlists) }
             Button("Finder に表示") { NSWorkspace.shared.activateFileViewerSelecting(finished.map(\.destination)) }
         }
         if !items.isEmpty {

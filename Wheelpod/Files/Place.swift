@@ -18,6 +18,9 @@ nonisolated struct Place: Hashable, Sendable {
     /// 音楽を入れるフォルダ。
     var musicFolder: URL { root.appending(component: "Music") }
 
+    /// Rockbox がプレイリストを探すフォルダ。
+    var playlistFolder: URL { root.appending(component: "Playlists") }
+
     /// `root` から見たパス。`root` の外にあれば `nil`。
     func components(of url: URL) -> [String]? {
         let rootComponents = root.standardized.pathComponents

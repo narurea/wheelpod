@@ -17,10 +17,19 @@ final class Work {
 /// 終わった作業の結果。
 struct WorkReport: Identifiable {
     let id = UUID()
-    let title: String
+    private(set) var title: String
     var message: String?
     var problems: [FileProblem] = []
     var isWarning = false
+
+    /// 続けて行ったことの結果を足す。うまくいかなかったことがあれば、その題名を残す。
+    mutating func addTitle(_ other: String) {
+        if isWarning {
+            message = "\(other)。" + (message ?? "")
+        } else {
+            title = other
+        }
+    }
 }
 
 /// 時間のかかる作業を、頼まれた順に1つずつ行う。

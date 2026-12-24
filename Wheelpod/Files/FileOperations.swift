@@ -35,19 +35,24 @@ nonisolated enum FileOperations {
     }
 
     @concurrent
-    static func move(_ urls: [URL], into folder: URL, of place: Place) async -> [FileProblem] {
+    static func move(
+        _ urls: [URL], into folder: URL, of place: Place
+    ) async -> (moved: [(from: URL, to: URL)], problems: [FileProblem]) {
+        var moved: [(from: URL, to: URL)] = []
         var problems: [FileProblem] = []
         for url in urls {
             do {
                 guard let item = FileItem(url: url) else {
                     throw FileProblem(name: url.lastPathComponent, reason: "見つかりません。")
                 }
-                try move(item, to: folder.appending(component: item.url.lastPathComponent), in: place)
+                let target = folder.appending(component: item.url.lastPathComponent)
+                try move(item, to: target, in: place)
+                moved.append((item.url, target))
             } catch {
                 problems.append(FileProblem(name: url.lastPathComponent, error: error))
             }
         }
-        return problems
+        return (moved, problems)
     }
 
     /// Mac ではゴミ箱に移し、iPod では完全に消す。

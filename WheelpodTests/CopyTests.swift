@@ -156,7 +156,7 @@ final class CopyTests {
     @Test func 移動先に同じ名前があれば_どちらも消さない() async throws {
         try write("1", to: device, "Music/a.mp3")
         try write("2", to: device, "Music/Album/a.mp3")
-        let problems = await FileOperations.move([url(device, "Music/a.mp3")], into: url(device, "Music/Album"), of: device)
+        let (_, problems) = await FileOperations.move([url(device, "Music/a.mp3")], into: url(device, "Music/Album"), of: device)
         #expect(problems.count == 1)
         #expect(try read(device, "Music/a.mp3") == "1")
         #expect(try read(device, "Music/Album/a.mp3") == "2")
@@ -165,7 +165,7 @@ final class CopyTests {
     @Test func フォルダごと移動できる() async throws {
         try write("1", to: device, "Music/Old/Album/a.mp3")
         try write("2", to: device, "Music/New/b.mp3")
-        let problems = await FileOperations.move([url(device, "Music/Old/Album")], into: url(device, "Music/New"), of: device)
+        let (_, problems) = await FileOperations.move([url(device, "Music/Old/Album")], into: url(device, "Music/New"), of: device)
         #expect(problems.isEmpty)
         #expect(try read(device, "Music/New/Album/a.mp3") == "1")
     }

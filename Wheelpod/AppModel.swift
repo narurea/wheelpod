@@ -38,16 +38,42 @@ final class AppModel {
         }
     }
 
+    /// `browser` で選んだ曲を足せるプレイリスト。
+    func playlistTargets(from browser: FileBrowser) -> [PlaylistTarget] {
+        let targets = devices.devices.filter {
+            $0.info.rockbox != nil && (browser.place.kind == .library || $0.browser === browser)
+        }
+        return targets.map { device in
+            PlaylistTarget(
+                title: targets.count > 1 ? "「\(device.info.name)」のプレイリストに追加" : "プレイリストに追加",
+                playlists: device.playlists
+            )
+        }
+    }
+
     /// サイドバーに落とされたものを受け取る。
     ///
     /// ライブラリと iPod の間では同じ階層に、ほかから持ってきたものは Music にコピーする。
     func receive(_ urls: [URL], in browser: FileBrowser) {
-        var remaining = urls
-        for place in [library.browser.place] + devices.devices.map(\.browser.place) where place != browser.place {
-            browser.mirror(remaining.filter { place.components(of: $0) != nil }, from: place)
-            remaining.removeAll { place.components(of: $0) != nil }
+        for (place, urls) in grouped(urls) where place != browser.place {
+            if let place {
+                browser.mirror(urls, from: place)
+            } else {
+                browser.add(urls, into: browser.place.musicFolder)
+            }
         }
-        remaining.removeAll { browser.place.components(of: $0) != nil }
-        browser.add(remaining, into: browser.place.musicFolder)
+    }
+
+    /// プレイリストに落とされた曲を足す。
+    func add(_ urls: [URL], to id: Playlist.ID, before entry: Playlist.Entry.ID?, in playlists: PlaylistLibrary) {
+        for (place, urls) in grouped(urls) {
+            playlists.add(urls, from: place, to: id, before: entry)
+        }
+    }
+
+    /// もとの場所ごとに分ける。ライブラリでも iPod でもないところのものは `nil`。
+    private func grouped(_ urls: [URL]) -> [Place?: [URL]] {
+        let places = [library.browser.place] + devices.devices.map(\.browser.place)
+        return Dictionary(grouping: urls) { url in places.first { $0.components(of: url) != nil } }
     }
 }

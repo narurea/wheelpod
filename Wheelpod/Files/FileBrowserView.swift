@@ -37,6 +37,7 @@ struct CopyButton: View {
 struct FileBrowserView<Header: View>: View {
     let browser: FileBrowser
     let copyTargets: [CopyTarget]
+    let playlistTargets: [PlaylistTarget]
     /// 一覧の上に出すもの。この画面の外に置くと、情報欄がウインドウの上端から始まらず、一覧の1行目が薄くなる。
     @ViewBuilder let header: Header
 
@@ -55,6 +56,15 @@ struct FileBrowserView<Header: View>: View {
                     .disabled(browser.selection.isEmpty)
             }
             ToolbarSpacer(.fixed)
+            if !playlistTargets.isEmpty {
+                ToolbarItem {
+                    AddToPlaylistMenu(targets: playlistTargets) { playlists, id in
+                        playlists.add(browser.selection.map(\.item.url), from: browser.place, to: id)
+                    }
+                    .help("選んだものをプレイリストに追加")
+                    .disabled(browser.selection.isEmpty)
+                }
+            }
             ToolbarItem {
                 CopyButton(targets: copyTargets, isDisabled: browser.selection.isEmpty) { target in
                     target.mirror(browser.selection.map(\.item.url), from: browser.place)
@@ -79,7 +89,7 @@ struct FileBrowserView<Header: View>: View {
         case .loading:
             ProgressView()
         case .loaded:
-            FileOutline(browser: browser, copyTargets: copyTargets)
+            FileOutline(browser: browser, copyTargets: copyTargets, playlistTargets: playlistTargets)
                 .overlay {
                     if browser.isEmpty { emptyMessage }
                 }

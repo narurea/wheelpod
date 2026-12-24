@@ -39,6 +39,8 @@ nonisolated struct CopyPlan: Sendable {
     /// コピー先に、同じファイルがすでにある数。
     private(set) var unchangedCount = 0
     private(set) var problems: [FileProblem] = []
+    /// コピーが済むとコピー先にあるはずのファイル。頼まれた順に並ぶ。
+    private(set) var targets: [URL] = []
 
     private var usedPaths: Set<String> = []
 
@@ -117,6 +119,7 @@ nonisolated struct CopyPlan: Sendable {
             return
         }
 
+        targets.append(target)
         guard let existing = FileItem(url: target) else {
             newFiles.append(File(item: item, destination: target))
             return

@@ -2,9 +2,12 @@ import AVFoundation
 import Combine
 import Observation
 
-/// 曲の再生。1曲ずつ流し、終わったら、一覧の順に次の曲へ進む。
+/// 曲の再生。1曲ずつ流し、終わったら、次の曲へ進む。
 @Observable
 final class Player {
+    /// 流している曲の、次か前の曲を探す。なければ `nil`。
+    typealias Order = (_ song: FileItem, _ forward: Bool) async -> FileItem?
+
     /// これより長く流していたら、「前の曲」で、まず曲の頭に戻る。
     private static let restartTime = 3.0
     private static let volumeKey = "volume"
@@ -31,7 +34,7 @@ final class Player {
 
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var place: Place?
+    @ObservationIgnored private var order: Order?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var observations: [AnyCancellable] = []
     @ObservationIgnored private var infoTask: Task<Void, Never>?
@@ -61,14 +64,20 @@ final class Player {
 
     // MARK: - 操作
 
+    /// 一覧の順に再生する。
     func play(_ song: FileItem, in place: Place) {
+        play(song) { song, forward in await SongOrder.song(nextTo: song.url, in: place, forward: forward) }
+    }
+
+    func play(_ song: FileItem, order: @escaping Order) {
         choice += 1
-        start(song, in: place, isPlaying: true)
+        self.order = order
+        start(song, isPlaying: true)
     }
 
     func toggle() {
-        guard let song, let place else { return }
-        if problem != nil { return play(song, in: place) }
+        guard let song, let order else { return }
+        if problem != nil { return play(song, order: order) }
         isPlaying.toggle()
         isPlaying ? player.play() : player.pause()
         onChange()
@@ -101,7 +110,7 @@ final class Player {
     func stop() {
         choice += 1
         close()
-        (song, place, info, problem) = (nil, nil, nil, nil)
+        (song, order, info, problem) = (nil, nil, nil, nil)
         onChange()
     }
 
@@ -118,10 +127,9 @@ final class Player {
 
     // MARK: - 再生
 
-    private func start(_ song: FileItem, in place: Place, isPlaying: Bool) {
+    private func start(_ song: FileItem, isPlaying: Bool) {
         close()
         self.song = song
-        self.place = place
         self.isPlaying = isPlaying
         (info, problem) = (nil, nil)
 
@@ -178,11 +186,11 @@ final class Player {
         let earlier = skipTask
         skipTask = Task {
             await earlier?.value
-            guard choice == self.choice, let song, let place else { return }
-            let found = await SongOrder.song(nextTo: song.url, in: place, forward: forward)
+            guard choice == self.choice, let song, let order else { return }
+            let found = await order(song, forward)
             guard choice == self.choice else { return }
             if let found {
-                start(found, in: place, isPlaying: isPlaying || problem != nil)
+                start(found, isPlaying: isPlaying || problem != nil)
             } else {
                 // 最後の曲が終わったら、頭に戻して止める
                 if forward, isPlaying { toggle() }

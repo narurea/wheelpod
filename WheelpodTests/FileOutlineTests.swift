@@ -132,6 +132,9 @@ final class FileOutlineTests {
 
     @Test func 右クリックのメニューからコピーできる() async throws {
         controller.copyTargets = [CopyTarget(title: "iPod にコピー", browser: device)]
+        let playlists = PlaylistLibrary(browser: device, work: work, player: player)
+        #expect(await playlists.create(named: "通学用") != nil)
+        controller.playlistTargets = [PlaylistTarget(title: "プレイリストに追加", playlists: playlists)]
         try await open("Music")
         let point = NSPoint(x: 60, y: outline.rect(ofRow: try row("Other")).midY)
         let click = try #require(NSEvent.mouseEvent(
@@ -141,13 +144,19 @@ final class FileOutlineTests {
         let menu = try #require(outline.menu(for: click))
         controller.menuNeedsUpdate(menu)
         #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
-            "再生", "iPod にコピー", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
+            "再生", "iPod にコピー", "プレイリストに追加", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
         ])
 
         let item = try #require(menu.items.first { $0.title == "iPod にコピー" })
         NSApp.sendAction(try #require(item.action), to: item.target, from: item)
         try await wait { !self.work.isBusy && self.exists("iPod/Music/Other/a.mp3") }
         #expect(!exists("iPod/Music/Artist"))
+
+        let submenu = try #require(menu.items.first { $0.title == "プレイリストに追加" }?.submenu)
+        #expect(submenu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["通学用", "新規プレイリスト…"])
+        NSApp.sendAction(try #require(submenu.items[0].action), to: submenu.items[0].target, from: submenu.items[0])
+        try await wait { playlists.shown?.entries.count == 1 }
+        await playlists.finish()
     }
 
     @Test func スペースキーで_選んだ曲を再生する() async throws {

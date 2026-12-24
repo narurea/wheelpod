@@ -90,6 +90,12 @@ final class WindowTests {
     // MARK: - 道具
 
     private func makeApp(for screen: Screen) async throws -> AppModel {
+        if screen == .playlists {
+            let playlists = folder.appending(path: "iPod/Playlists")
+            try FileManager.default.createDirectory(at: playlists, withIntermediateDirectories: true)
+            let songs = (1...50).map { "/Music/とても長い名前のアーティスト/とても長い名前のアルバム/\($0) とても長い名前の曲.mp3\n" }
+            try Data(songs.joined().utf8).write(to: playlists.appending(component: "とても長い名前のプレイリスト.m3u8"))
+        }
         let device = Device(
             url: folder.appending(component: "iPod", directoryHint: .isDirectory), name: "IPOD",
             rockbox: screen == .lockedDevice ? nil : Rockbox(info: "Target: ipodvideo\nVersion: 4.0"),
@@ -118,7 +124,7 @@ final class WindowTests {
         case .device, .lockedDevice: .device(folder.appending(component: "iPod", directoryHint: .isDirectory))
         case .noDevice: .noDevice
         case .library: .library
-        case .playlists: .playlists
+        case .playlists: .playlists(folder.appending(component: "iPod", directoryHint: .isDirectory))
         case .downloads: .downloads
         }
     }

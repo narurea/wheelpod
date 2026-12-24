@@ -4,10 +4,13 @@ import UniformTypeIdentifiers
 /// ファイルの一覧。フォルダを開くと、その中身が下に続く。
 struct FileOutline: NSViewRepresentable {
     let browser: FileBrowser
-    let copyTargets: [CopyTarget]
+    var copyTargets: [CopyTarget] = []
+    var playlistTargets: [PlaylistTarget] = []
+    /// 曲を選ぶだけにして、名前の変更や移動などをできなくするか。
+    var isPicker = false
 
     func makeCoordinator() -> FileOutlineController {
-        FileOutlineController(browser: browser)
+        FileOutlineController(browser: browser, isPicker: isPicker)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -16,6 +19,7 @@ struct FileOutline: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.copyTargets = copyTargets
+        context.coordinator.playlistTargets = playlistTargets
     }
 }
 
@@ -40,13 +44,16 @@ final class FileOutlineController: NSObject {
     let scrollView = NSScrollView()
     let outlineView = FileOutlineView()
     var copyTargets: [CopyTarget] = []
+    var playlistTargets: [PlaylistTarget] = []
 
     private let browser: FileBrowser
+    private let isPicker: Bool
     /// ドラッグしている間は何度も聞かれるので、中身を覚えておく。
     private var dragged: (session: Int, urls: [URL])?
 
-    init(browser: FileBrowser) {
+    init(browser: FileBrowser, isPicker: Bool = false) {
         self.browser = browser
+        self.isPicker = isPicker
         super.init()
 
         for column in Column.allCases {
@@ -68,13 +75,15 @@ final class FileOutlineController: NSObject {
         outlineView.target = self
         outlineView.doubleAction = #selector(openClickedItem)
         outlineView.onSpace = { [weak self] in self?.browser.togglePlayback() }
-        outlineView.onReturn = { [weak self] in self?.browser.beginRenamingSelection() }
-        outlineView.registerForDraggedTypes([.fileURL])
-        outlineView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
-        // Finder に出すときは、ライブラリからなくならないように、いつもコピーにする
-        outlineView.setDraggingSourceOperationMask(.copy, forLocal: false)
-        outlineView.menu = NSMenu()
-        outlineView.menu?.delegate = self
+        if !isPicker {
+            outlineView.onReturn = { [weak self] in self?.browser.beginRenamingSelection() }
+            outlineView.registerForDraggedTypes([.fileURL])
+            outlineView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
+            // Finder に出すときは、ライブラリからなくならないように、いつもコピーにする
+            outlineView.setDraggingSourceOperationMask(.copy, forLocal: false)
+            outlineView.menu = NSMenu()
+            outlineView.menu?.delegate = self
+        }
 
         scrollView.documentView = outlineView
         scrollView.hasVerticalScroller = true
@@ -170,7 +179,7 @@ extension FileOutlineController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         switch column {
         case .name:
             cell.label.stringValue = item.name
-            cell.label.isEditable = true
+            cell.label.isEditable = !isPicker
             cell.label.delegate = self
             let type: UTType = item.isFolder ? .folder : UTType(filenameExtension: item.url.pathExtension) ?? .data
             cell.imageView?.image = NSWorkspace.shared.icon(for: type)
@@ -296,6 +305,9 @@ extension FileOutlineController: NSMenuDelegate {
                     target.browser.mirror(nodes.map(\.item.url), from: browser.place)
                 }
             }
+            for target in playlistTargets {
+                menu.addItem(withTitle: target.title, action: nil, keyEquivalent: "").submenu = playlistMenu(for: target, adding: nodes)
+            }
             if nodes.count == 1 {
                 menu.addItem("名前を変更") { [weak self] in self?.beginRenaming(clicked) }
             }
@@ -308,6 +320,18 @@ extension FileOutlineController: NSMenuDelegate {
         }
         let folder = clicked.map { $0.item.isFolder ? $0 : $0.parent ?? browser.root } ?? browser.root
         menu.addItem("新規フォルダ") { [browser] in browser.createFolder(in: folder) }
+    }
+
+    private func playlistMenu(for target: PlaylistTarget, adding nodes: [FileNode]) -> NSMenu {
+        let urls = nodes.map(\.item.url)
+        let add = { [browser] (id: Playlist.ID) in target.playlists.add(urls, from: browser.place, to: id) }
+        let menu = NSMenu()
+        for playlist in target.playlists.playlists {
+            menu.addItem(playlist.name) { add(playlist.id) }
+        }
+        menu.addItem(.separator())
+        menu.addItem("新規プレイリスト…") { target.create(then: add) }
+        return menu
     }
 }
 

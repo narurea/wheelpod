@@ -240,12 +240,21 @@ final class DownloadList {
 
     /// ダウンロードした曲を、ジャケットと一緒に、同じ階層にコピーする。
     func copy(_ items: [DownloadItem], to browser: FileBrowser) {
+        forEachLibrary(of: items) { browser.mirror($0, from: $1) }
+    }
+
+    /// ダウンロードした曲を iPod にコピーして、プレイリストに足す。
+    func add(_ items: [DownloadItem], to id: Playlist.ID, in playlists: PlaylistLibrary) {
+        forEachLibrary(of: items) { playlists.add($0, from: $1, to: id) }
+    }
+
+    private func forEachLibrary(of items: [DownloadItem], _ action: ([URL], Place) -> Void) {
         for (library, downloads) in Dictionary(grouping: items.compactMap(\.finished), by: \.library) {
             var files = downloads.map(\.destination)
             for cover in downloads.compactMap(\.folderCover) where !files.contains(cover) && FileItem(url: cover) != nil {
                 files.append(cover)
             }
-            browser.mirror(files, from: library)
+            action(files, library)
         }
     }
 

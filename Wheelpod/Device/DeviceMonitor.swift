@@ -9,11 +9,13 @@ final class ConnectedDevice: Identifiable {
     fileprivate(set) var info: Device
     fileprivate(set) var isEjecting = false
     let browser: FileBrowser
+    let playlists: PlaylistLibrary
 
-    fileprivate init(info: Device, browser: FileBrowser) {
+    fileprivate init(info: Device, browser: FileBrowser, playlists: PlaylistLibrary) {
         id = info.url
         self.info = info
         self.browser = browser
+        self.playlists = playlists
     }
 }
 
@@ -62,13 +64,17 @@ final class DeviceMonitor {
                 device.info = info
                 return device
             }
+            // コピーや削除で、プレイリストの曲が見つかるようになったり、なくなったりする
+            for device in devices where device.info.rockbox != nil { device.playlists.refresh() }
         }
     }
 
     private func connect(_ info: Device) -> ConnectedDevice {
         let browser = FileBrowser(place: Place(kind: .device, root: info.url), work: work, player: player)
+        let playlists = PlaylistLibrary(browser: browser, work: work, player: player)
         browser.onSizeChange = { [weak self] in self?.refresh() }
-        return ConnectedDevice(info: info, browser: browser)
+        browser.onMove = { [weak playlists] in playlists?.update(moved: $0) }
+        return ConnectedDevice(info: info, browser: browser, playlists: playlists)
     }
 
     @concurrent
@@ -81,6 +87,7 @@ final class DeviceMonitor {
         defer { device.isEjecting = false }
         // 曲のファイルを開いたままだと、取り出せない
         player.stop(playing: [device.id])
+        await device.playlists.finish()
         do {
             try await FileManager.default.unmountVolume(
                 at: device.info.url, options: [.allPartitionsAndEjectDisk, .withoutUI]
