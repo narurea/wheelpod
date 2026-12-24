@@ -71,7 +71,7 @@ struct FileBrowserView<Header: View>: View {
                 }
             }
         }
-        .infoPanel { SongInspector(file: selectedFile, edit: browser.edit) }
+        .infoPanel { SongInspector(file: selectedFile, browser: browser) }
         .focusedSceneValue(browser)
         .task { await browser.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

@@ -144,7 +144,7 @@ final class FileOutlineTests {
         let menu = try #require(outline.menu(for: click))
         controller.menuNeedsUpdate(menu)
         #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
-            "再生", "iPod にコピー", "プレイリストに追加", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
+            "再生", "iPod にコピー", "プレイリストに追加", "歌詞を探す", "名前を変更", "Finder で表示", "削除…", "新規フォルダ",
         ])
 
         let item = try #require(menu.items.first { $0.title == "iPod にコピー" })

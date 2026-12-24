@@ -42,14 +42,23 @@ nonisolated struct CopyPlan: Sendable {
     /// コピーが済むとコピー先にあるはずのファイル。頼まれた順に並ぶ。
     private(set) var targets: [URL] = []
 
+    /// コピーした歌詞の代わりに、もう使わなくなる歌詞。
+    private(set) var outdatedLyrics: [(old: URL, new: URL)] = []
+
     private var usedPaths: Set<String> = []
 
     /// 途中でタスクが取り消されたら、エラーを投げる。
     init(copying sources: [CopySource], to destination: Place) throws {
         self.destination = destination
+        var paths = Set(sources.map(\.url.path))
         for source in sources {
             if let item = FileItem(url: source.url) {
                 try add(item, to: source.folder)
+                guard !item.isFolder else { continue }
+                // 曲を選んだら、歌詞も一緒にコピーする
+                for lyrics in LyricsFile.files(of: item.url) where paths.insert(lyrics.path).inserted {
+                    if let lyrics = FileItem(url: lyrics) { try add(lyrics, to: source.folder) }
+                }
             } else {
                 problems.append(FileProblem(name: source.url.lastPathComponent, reason: "見つかりません。"))
             }
@@ -122,6 +131,11 @@ nonisolated struct CopyPlan: Sendable {
         targets.append(target)
         guard let existing = FileItem(url: target) else {
             newFiles.append(File(item: item, destination: target))
+            // 時刻のある歌詞とない歌詞では、ファイルの形式が違う。両方あると、Rockbox は古い方を読むことがある
+            if let other = LyricsFile.alternative(to: item.url), FileItem(url: other) == nil {
+                let old = LyricsFile.sibling(of: target, withExtension: other.pathExtension)
+                if FileItem(url: old) != nil { outdatedLyrics.append((old, target)) }
+            }
             return
         }
         if existing.isFolder {

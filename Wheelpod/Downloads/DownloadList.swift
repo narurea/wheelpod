@@ -16,6 +16,8 @@ final class DownloadItem: Identifiable {
     let video: VideoInfo
     var tags: SongTags
     fileprivate(set) var state = State.ready
+    /// ダウンロードしたときに、歌詞も見つかったか。
+    fileprivate(set) var hasLyrics = false
 
     fileprivate init(_ video: VideoInfo) {
         self.video = video
@@ -68,11 +70,13 @@ final class DownloadList {
 
     private let library: Library
     private let tools: () -> Toolbox
+    private let lyricsSearch: LyricsSearch
 
     /// - Parameter tools: 使うツール。途中で yt-dlp を更新することがあるので、始めるたびに調べる。
-    init(library: Library, tools: @escaping () -> Toolbox = { .current }) {
+    init(library: Library, tools: @escaping () -> Toolbox = { .current }, lyricsSearch: LyricsSearch = LyricsSearch()) {
         self.library = library
         self.tools = tools
+        self.lyricsSearch = lyricsSearch
         let saved = UserDefaults.standard.string(forKey: Self.formatKey)
         format = saved.flatMap(SongFormat.init) ?? .m4a
     }
@@ -192,6 +196,7 @@ final class DownloadList {
     ) async -> WorkReport {
         let tools = tools()
         var placed: Set<URL> = []
+        var lyricsCount = 0
         var problems: [FileProblem] = []
         for (index, (item, download)) in downloads.enumerated() {
             guard !Task.isCancelled else {
@@ -204,13 +209,16 @@ final class DownloadList {
             // いっしょにダウンロードした曲どうしは、同じ名前でも置き換えない
             let replaces = replaceable.contains(item.id) && !placed.contains(download.destination)
             let (updates, continuation) = AsyncStream.makeStream(of: Double?.self, bufferingPolicy: .bufferingNewest(1))
-            async let running: Void = download.run(with: tools, replacingExisting: replaces, progress: continuation)
+            async let running = download.run(
+                with: tools, lyricsSearch: lyricsSearch, replacingExisting: replaces, progress: continuation
+            )
             for await fraction in updates {
                 item.state = .downloading(fraction)
                 work.fraction = (Double(index) + (fraction ?? 1)) / Double(downloads.count)
             }
             do {
-                try await running
+                item.hasLyrics = try await running
+                if item.hasLyrics { lyricsCount += 1 }
                 item.state = .done(download)
                 placed.insert(download.destination)
                 await library.browser.refresh()
@@ -222,12 +230,15 @@ final class DownloadList {
                 problems.append(problem)
             }
         }
-        return report(doneCount: placed.count, problems: problems, isCancelled: Task.isCancelled)
+        return report(doneCount: placed.count, lyricsCount: lyricsCount, problems: problems, isCancelled: Task.isCancelled)
     }
 
-    private func report(doneCount: Int, problems: [FileProblem], isCancelled: Bool) -> WorkReport {
+    private func report(doneCount: Int, lyricsCount: Int, problems: [FileProblem], isCancelled: Bool) -> WorkReport {
         guard isCancelled || !problems.isEmpty else {
-            return WorkReport(title: "\(doneCount) 曲をダウンロードしました")
+            return WorkReport(
+                title: "\(doneCount) 曲をダウンロードしました",
+                message: lyricsCount > 0 ? "\(lyricsCount) 曲は、歌詞も見つかりました。" : nil
+            )
         }
         return WorkReport(
             title: isCancelled ? "ダウンロードを中止しました" : "\(problems.count) 曲をダウンロードできませんでした",

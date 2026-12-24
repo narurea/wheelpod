@@ -21,11 +21,14 @@ nonisolated struct SongDownload: Sendable {
     ///
     /// 途中で止まっても壊れたファイルを残さないように、別のフォルダで最後まで仕上げてから、本来の場所に移す。
     /// - Parameter updates: ダウンロードがどこまで進んだか（0〜1）を渡す先。分からない間は `nil` を渡す。
+    /// - Returns: 歌詞も見つかったか。
     @concurrent
     func run(
-        with tools: Toolbox, replacingExisting: Bool, progress updates: AsyncStream<Double?>.Continuation
-    ) async throws {
+        with tools: Toolbox, lyricsSearch: LyricsSearch, replacingExisting: Bool,
+        progress updates: AsyncStream<Double?>.Continuation
+    ) async throws -> Bool {
         defer { updates.finish() }
+        async let foundLyrics = findLyrics(with: lyricsSearch)
         try library.prepare()
         // 移すだけで済むように、ライブラリと同じディスクに作る
         let folder = try FileManager.default.url(
@@ -53,7 +56,17 @@ nonisolated struct SongDownload: Sendable {
         } catch let failure as ToolRun.Failure {
             throw FileProblem(name: tags.title, reason: "音声を変換できませんでした。\(failure.lastLine)")
         }
+        let lyrics = await foundLyrics
         try place(song, cover: coverData == nil ? nil : cover, replacingExisting: replacingExisting)
+        // 歌詞だけを置けなくても、曲は使える
+        if let lyrics { try? await LyricsFile.save(lyrics, for: destination, in: library) }
+        return lyrics != nil
+    }
+
+    /// 歌詞を探す。見つからないときや、もうあるときは `nil`。
+    private func findLyrics(with search: LyricsSearch) async -> Lyrics? {
+        guard LyricsFile.files(of: destination).isEmpty else { return nil }
+        return try? await search.find(tags, duration: video.duration)
     }
 
     /// 音声を「audio.拡張子」に、画像を「thumbnail.拡張子」に保存する。

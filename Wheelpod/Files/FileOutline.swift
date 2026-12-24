@@ -308,6 +308,9 @@ extension FileOutlineController: NSMenuDelegate {
             for target in playlistTargets {
                 menu.addItem(withTitle: target.title, action: nil, keyEquivalent: "").submenu = playlistMenu(for: target, adding: nodes)
             }
+            if nodes.contains(where: { $0.item.isFolder || Playlist.isSong($0.item.url) }) {
+                menu.addItem("歌詞を探す") { [browser] in browser.findLyrics(in: nodes.map(\.item)) }
+            }
             if nodes.count == 1 {
                 menu.addItem("名前を変更") { [weak self] in self?.beginRenaming(clicked) }
             }

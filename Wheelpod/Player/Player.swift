@@ -47,7 +47,7 @@ final class Player {
         self.defaults = defaults
         volume = defaults.object(forKey: Self.volumeKey) as? Double ?? 0.7
         applyVolume()
-        let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.show(time.seconds) }
         }

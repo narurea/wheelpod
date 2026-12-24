@@ -80,6 +80,14 @@ nonisolated extension CopyPlan {
             progress.copiedBytes = copiedBefore + file.item.size
         }
 
+        for (old, new) in outdatedLyrics where FileItem(url: new) != nil {
+            do {
+                try destination.remove(old)
+            } catch {
+                result.problems.append(FileProblem(name: FileItem.name(of: old), error: error))
+            }
+        }
+
         // ファイルの入っていないフォルダは、ここで作る
         for folder in folders {
             do {

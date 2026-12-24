@@ -18,7 +18,7 @@ nonisolated struct Playlist: Identifiable, Sendable {
     }
 
     /// Rockbox 4.0 で曲として再生できる形式の拡張子。`mp4` も再生できるが、動画のことが多いので除く。
-    private static let extensions: Set<String> = [
+    static let extensions: Set<String> = [
         "mp3", "mp2", "mp1", "mpa", "m4a", "m4b", "aac", "wav", "aif", "aiff", "flac", "ogg", "oga", "opus", "spx",
         "wma", "mpc", "wv", "ape", "tta", "ac3", "a52", "au", "shn",
     ]
@@ -135,7 +135,6 @@ nonisolated struct Playlist: Identifiable, Sendable {
         self.url = url
     }
 
-    /// 途中で iPod が抜けても前の内容が残るように、別のファイルに最後まで書いてから、入れ替える。
     @concurrent
     func save(in place: Place) async throws {
         let lines = entries.flatMap { $0.comments + [Self.path(of: $0.file, in: place)] } + lastComments
@@ -144,20 +143,7 @@ nonisolated struct Playlist: Identifiable, Sendable {
         let contents = Self.byteOrderMark + Data(lines.map { $0 + "\n" }.joined().utf8)
 
         if FileItem(url: place.playlistFolder) == nil { try place.makeFolder(at: place.playlistFolder) }
-        let staged = place.root.appending(component: ".wheelpod-playlist")
-        let output = try FileDescriptor.open(
-            FilePath(staged.path), .writeOnly, options: [.create, .truncate], permissions: [.ownerReadWrite, .groupRead, .otherRead]
-        )
-        do {
-            try output.closeAfter {
-                _ = try output.writeAll(contents)
-                guard fsync(output.rawValue) == 0 else { throw Errno(rawValue: errno) }
-            }
-            try place.rename(staged, to: url)
-        } catch {
-            unlink(staged.path)
-            throw error
-        }
+        try place.write(contents, to: url)
         place.flush()
     }
 
@@ -190,6 +176,10 @@ nonisolated struct Playlist: Identifiable, Sendable {
 
     // MARK: - 曲を探す
 
+    static func isSong(_ file: URL) -> Bool {
+        extensions.contains(file.pathExtension.lowercased())
+    }
+
     /// `urls` にある曲。フォルダは、中の曲を、一覧で見える順に並べる。
     @concurrent
     static func songs(in urls: [URL]) async -> [URL] {
@@ -199,7 +189,7 @@ nonisolated struct Playlist: Identifiable, Sendable {
     private static func songs(in items: [FileItem]) -> [URL] {
         items.flatMap { item in
             if item.isFolder { return songs(in: (try? FileItem.contents(of: item.url)) ?? []) }
-            return extensions.contains(item.url.pathExtension.lowercased()) ? [item.url] : []
+            return isSong(item.url) ? [item.url] : []
         }
     }
 }

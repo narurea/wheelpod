@@ -111,7 +111,10 @@ nonisolated final class DownloadTests: Sendable {
     private func download(_ video: VideoInfo, _ tags: SongTags, as format: SongFormat) async throws -> URL {
         let download = SongDownload(video: video, tags: tags, format: format, library: library)
         let (updates, continuation) = AsyncStream.makeStream(of: Double?.self)
-        try await download.run(with: tools, replacingExisting: false, progress: continuation)
+        _ = try await download.run(
+            with: tools, lyricsSearch: LyricsSearch(server: #require(URL(string: server.address))), replacingExisting: false,
+            progress: continuation
+        )
         let progress = await updates.reduce(into: []) { $0.append($1) }
         #expect(progress.contains(1) && progress.last == .some(nil))
         return download.destination

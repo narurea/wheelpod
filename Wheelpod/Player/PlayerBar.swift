@@ -77,7 +77,7 @@ struct PlayerBar: View {
     }
 }
 
-/// 再生位置。1秒に2回変わるので、ほかの部分まで描き直さないように分けておく。
+/// 再生位置。1秒に何度も変わるので、ほかの部分まで描き直さないように分けておく。
 private struct PlaybackPosition: View {
     let player: Player
 

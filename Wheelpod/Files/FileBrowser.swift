@@ -16,14 +16,17 @@ final class FileBrowser {
     private(set) var isEmpty = false
     /// 選んでいるもの。フォルダとその中身を両方選んでいるときは、フォルダだけが入る。
     private(set) var selection: [FileNode] = []
+    /// 読み込み直した回数。
+    private(set) var refreshCount = 0
 
     @ObservationIgnored weak var outline: FileOutlineController?
     /// コピーや削除で、空き容量が変わったときに呼ぶ。
     @ObservationIgnored var onSizeChange: () -> Void = {}
     /// 名前や場所を変えたときに呼ぶ。
     @ObservationIgnored var onMove: ([(from: URL, to: URL)]) -> Void = { _ in }
+    @ObservationIgnored var lyricsSearch = LyricsSearch()
+    let player: Player
     private let work: WorkQueue
-    private let player: Player
 
     init(place: Place, work: WorkQueue, player: Player) {
         self.place = place
@@ -37,6 +40,7 @@ final class FileBrowser {
     /// 中身を読み込み直す。開いているフォルダは、その中も読み込み直す。
     func refresh() async {
         await load(root)
+        refreshCount += 1
     }
 
     func load(_ folder: FileNode) async {
@@ -211,6 +215,100 @@ final class FileBrowser {
             return report
         }
     }
+
+    // MARK: - 歌詞
+
+    /// 曲か、フォルダの中の全部の曲の歌詞を探す。もう歌詞のある曲は、そのままにする。
+    func findLyrics(in items: [FileItem]) {
+        work.add("歌詞を探しています") { [self] work in
+            let songs = await Playlist.songs(in: items.map(\.url))
+            var foundCount = 0
+            var existingCount = 0
+            var problems: [FileProblem] = []
+            var failure: String?
+            for (index, song) in songs.enumerated() {
+                guard !Task.isCancelled else { break }
+                let name = FileItem.name(of: song)
+                work.detail = "\(index + 1) / \(songs.count) 曲・\(name)"
+                work.fraction = Double(index) / Double(songs.count)
+                do {
+                    switch try await findLyrics(for: song) {
+                    case .found: foundCount += 1
+                    case .existing: existingCount += 1
+                    case .missing(let reason): problems.append(FileProblem(name: name, reason: reason))
+                    }
+                } catch {
+                    // 通信や書き込みの失敗は、続けても同じ結果になる
+                    if !Task.isCancelled { failure = explanation(of: error) }
+                    break
+                }
+            }
+            await refresh()
+            onSizeChange()
+
+            var notes: [String] = []
+            if let failure { notes.append(failure) }
+            if failure != nil, foundCount > 0 { notes.append("\(foundCount) 曲は見つかっています。") }
+            if foundCount > 0, !problems.isEmpty { notes.append("\(problems.count) 曲は見つかりませんでした。") }
+            if existingCount > 0 { notes.append("\(existingCount) 曲には、もう歌詞があります。") }
+            if foundCount > 0, place.kind == .library { notes.append(Self.copyHint) }
+            let title = if failure != nil {
+                "歌詞を探せませんでした"
+            } else if foundCount > 0 {
+                "\(foundCount) 曲の歌詞が見つかりました"
+            } else if songs.isEmpty {
+                "歌詞を探せる曲がありませんでした"
+            } else {
+                problems.isEmpty ? "新しく見つかった歌詞はありませんでした" : "歌詞は見つかりませんでした"
+            }
+            return WorkReport(
+                title: title, message: notes.isEmpty ? nil : notes.joined(), problems: problems, isWarning: failure != nil
+            )
+        }
+    }
+
+    private enum LyricsResult {
+        case found
+        case existing
+        case missing(String)
+    }
+
+    private func findLyrics(for song: URL) async throws -> LyricsResult {
+        guard await LyricsFile.read(for: song) == nil else { return .existing }
+        guard let info = await SongInfo.read(from: song), !info.tags.title.isEmpty, !info.tags.artist.isEmpty else {
+            return .missing("曲名とアーティスト名が入っていないので、探せません。")
+        }
+        guard let lyrics = try await lyricsSearch.find(info.tags, duration: info.duration) else {
+            return .missing("見つかりませんでした。")
+        }
+        try await LyricsFile.save(lyrics, for: song, in: place)
+        return .found
+    }
+
+    /// 貼り付けたり直したりした歌詞を書き込む。空なら、歌詞を消す。
+    func saveLyrics(_ text: String, for song: FileItem) {
+        work.add("歌詞を保存しています") { [self] work in
+            work.detail = song.name
+            let lyrics = Lyrics(text)
+            let report: WorkReport
+            do {
+                try await LyricsFile.save(lyrics, for: song.url, in: place)
+                report = WorkReport(
+                    title: "「\(song.name)」の歌詞を\(lyrics == nil ? "消しました" : "保存しました")",
+                    message: lyrics != nil && place.kind == .library ? Self.copyHint : nil
+                )
+            } catch {
+                report = WorkReport(
+                    title: "「\(song.name)」の歌詞を保存できませんでした", message: explanation(of: error), isWarning: true
+                )
+            }
+            await refresh()
+            onSizeChange()
+            return report
+        }
+    }
+
+    private static let copyHint = "iPod でも見るには、曲を iPod にコピーしてください。"
 
     /// Rockbox は、データベースを自動では更新しない。
     private static let databaseHint =

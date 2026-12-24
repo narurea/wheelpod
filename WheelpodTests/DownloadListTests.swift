@@ -14,8 +14,9 @@ final class DownloadListTests {
         folder = URL.temporaryDirectory.appending(component: "WheelpodTests-\(UUID().uuidString)")
         let tools = Toolbox(bundled: try #require(testTools), updates: folder.appending(component: "Updates"))
         library = Library(folder: folder.appending(component: "Library"), work: copying, player: Player())
-        downloads = DownloadList(library: library, tools: { tools })
         server = try TestServer(folder: folder.appending(component: "Site"), deno: tools.deno)
+        let lyrics = LyricsSearch(server: try #require(URL(string: server.address)))
+        downloads = DownloadList(library: library, tools: { tools }, lyricsSearch: lyrics)
         for name in ["one.wav", "two.wav"] { try server.add(TestServer.tone, as: name) }
     }
 
@@ -27,10 +28,13 @@ final class DownloadListTests {
         let item = try #require(try await add("one.wav").first)
         #expect(downloads.selection == [item.id])
         item.tags = SongTags(title: " かな ", artist: "だれか", album: "アルバム")
+        try FileManager.default.createDirectory(at: server.folder.appending(component: "api"), withIntermediateDirectories: true)
+        try server.add(Data(#"[{"trackName": "かな", "artistName": "だれか", "plainLyrics": "歌詞"}]"#.utf8), as: "api/search")
         try await download([item])
         let song = try #require(item.finished?.destination)
         #expect(song.lastPathComponent == "かな.m4a")
         #expect(downloads.queue.reports.map(\.title) == ["1 曲をダウンロードしました"])
+        #expect(item.hasLyrics)
 
         let iPod = Place(kind: .device, root: folder.appending(component: "iPod"))
         try FileManager.default.createDirectory(at: iPod.root, withIntermediateDirectories: true)
@@ -38,7 +42,7 @@ final class DownloadListTests {
         downloads.copy([item], to: FileBrowser(place: iPod, work: copying, player: Player()))
         try await wait { !self.copying.isBusy }
         let copied = try FileItem.contents(of: iPod.musicFolder.appending(path: "だれか/アルバム"))
-        #expect(Set(copied.map(\.name)) == ["かな.m4a", "cover.jpg"])
+        #expect(Set(copied.map(\.name)) == ["かな.m4a", "かな.txt", "cover.jpg"])
     }
 
     @Test func 同じリンクは重ねず_済んだ曲だけ入れ替える() async throws {

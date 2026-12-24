@@ -205,6 +205,11 @@ private struct DownloadRow: View {
                 .progressViewStyle(.circular)
                 .controlSize(.small)
         case .done:
+            if item.hasLyrics {
+                Image(systemName: "quote.bubble")
+                    .foregroundStyle(.secondary)
+                    .help("歌詞もあります")
+            }
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         case .failed:

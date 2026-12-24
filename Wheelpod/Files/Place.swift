@@ -53,6 +53,34 @@ nonisolated struct Place: Hashable, Sendable {
         removeAppleDouble(of: destination)
     }
 
+    /// 途中で iPod が抜けても前の内容が残るように、別のファイルに最後まで書いてから、入れ替える。
+    /// - Parameter prepare: 書き終わって、入れ替える直前に行うこと。
+    func write(_ contents: Data, to url: URL, beforeReplacing prepare: () throws -> Void = {}) throws {
+        let staged = root.appending(component: ".wheelpod-\(url.pathExtension)")
+        let output = try FileDescriptor.open(
+            FilePath(staged.path), .writeOnly, options: [.create, .truncate], permissions: [.ownerReadWrite, .groupRead, .otherRead]
+        )
+        do {
+            try output.closeAfter {
+                _ = try output.writeAll(contents)
+                guard fsync(output.rawValue) == 0 else { throw Errno(rawValue: errno) }
+            }
+            try prepare()
+            try rename(staged, to: url)
+        } catch {
+            unlink(staged.path)
+            throw error
+        }
+    }
+
+    /// Mac ではゴミ箱に移し、iPod では完全に消す。
+    func remove(_ url: URL) throws {
+        switch kind {
+        case .library: try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        case .device: try FileManager.default.removeItem(at: url)
+        }
+    }
+
     /// macOS が FAT32 に書き出す「._名前」のファイルを消す。
     ///
     /// 残しておくと、Rockbox 4.0 のデータベースが曲として読み込むことがある。中身はファイルの属性で、iPod では使わない。

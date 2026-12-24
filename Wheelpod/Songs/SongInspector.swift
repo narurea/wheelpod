@@ -70,7 +70,7 @@ struct SongInspector: View {
     }
 
     let file: FileItem?
-    let edit: (FileItem, SongChanges) -> Void
+    let browser: FileBrowser
 
     /// 読み込み終わった情報。選び直したときは、次の情報を読み込むまで前のものを出しておく。
     @State private var loaded: (file: FileItem, info: SongInfo?)?
@@ -97,7 +97,7 @@ struct SongInspector: View {
             if !Task.isCancelled { loaded = (file, info) }
         }
         .sheet(item: $editing) { editing in
-            SongEditor(info: editing.info) { edit(editing.file, $0) }
+            SongEditor(info: editing.info) { browser.edit(editing.file, $0) }
         }
     }
 
@@ -139,6 +139,7 @@ struct SongInspector: View {
                     }
                 }
                 .font(.callout)
+                if Playlist.isSong(file.url) { LyricsSection(song: file, browser: browser) }
             }
             .textSelection(.enabled)
             .padding()
