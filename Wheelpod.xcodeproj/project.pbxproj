@@ -24,11 +24,17 @@
 				Device/Device.swift,
 				Files/CopyPlan.swift,
 				Files/CopyRun.swift,
+				Files/FileBrowser.swift,
+				Files/FileBrowserView.swift,
 				Files/FileItem.swift,
+				Files/FileNode.swift,
 				Files/FileOperations.swift,
+				Files/FileOutline.swift,
 				Files/FileProblem.swift,
 				Files/Place.swift,
 				Files/PortableName.swift,
+				Work/Prompt.swift,
+				Work/WorkQueue.swift,
 			);
 			target = 6D80B3C2A95E47F1B7D4E8C3 /* WheelpodTests */;
 		};

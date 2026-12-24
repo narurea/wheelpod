@@ -22,7 +22,7 @@ open build/DerivedData/Build/Products/Debug/Wheelpod.app
 scripts/test.sh
 ```
 
-コピーや削除のしくみを、ふつうのフォルダと、iPod と同じ FAT32 の仮想ディスク（`build/` に作る）の両方で確かめます。
+コピーや削除のしくみと、一覧の画面の動きを確かめます。コピー先には、ふつうのフォルダと、iPod と同じ FAT32 の仮想ディスク（`build/` に作る）の両方を使います。
 
 ## 新しい版を公開する
 
