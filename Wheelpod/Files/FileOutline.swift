@@ -268,38 +268,43 @@ extension FileOutlineController: NSMenuDelegate {
             // 選んでいないものを右クリックしたら、それだけを操作する
             let nodes = outlineView.isRowSelected(outlineView.clickedRow) ? browser.selection : [clicked]
             for target in copyTargets {
-                menu.addItem(ActionMenuItem(target.title) { [browser] in
+                menu.addItem(target.title) { [browser] in
                     target.browser.mirror(nodes.map(\.item.url), from: browser.place)
-                })
+                }
             }
             if nodes.count == 1 {
-                menu.addItem(ActionMenuItem("名前を変更") { [weak self] in self?.beginRenaming(clicked) })
+                menu.addItem("名前を変更") { [weak self] in self?.beginRenaming(clicked) }
             }
-            menu.addItem(ActionMenuItem("Finder で表示") {
+            menu.addItem("Finder で表示") {
                 NSWorkspace.shared.activateFileViewerSelecting(nodes.map(\.item.url))
-            })
+            }
             menu.addItem(.separator())
-            menu.addItem(ActionMenuItem("削除…") { [browser] in browser.delete(nodes) })
+            menu.addItem("削除…") { [browser] in browser.delete(nodes) }
             menu.addItem(.separator())
         }
         let folder = clicked.map { $0.item.isFolder ? $0 : $0.parent ?? browser.root } ?? browser.root
-        menu.addItem(ActionMenuItem("新規フォルダ") { [browser] in browser.createFolder(in: folder) })
+        menu.addItem("新規フォルダ") { [browser] in browser.createFolder(in: folder) }
     }
 }
 
-private final class ActionMenuItem: NSMenuItem {
+private extension NSMenu {
+    func addItem(_ title: String, handler: @escaping () -> Void) {
+        let action = MenuAction(handler: handler)
+        let item = addItem(withTitle: title, action: #selector(MenuAction.run), keyEquivalent: "")
+        item.target = action
+        // target は弱い参照なので、ここで持っておく
+        item.representedObject = action
+    }
+}
+
+private final class MenuAction: NSObject {
     private let handler: () -> Void
 
-    init(_ title: String, handler: @escaping () -> Void) {
+    init(handler: @escaping () -> Void) {
         self.handler = handler
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
     }
 
-    @available(*, unavailable)
-    required init(coder: NSCoder) { fatalError() }
-
-    @objc private func run() { handler() }
+    @objc func run() { handler() }
 }
 
 // MARK: - 部品
