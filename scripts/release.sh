@@ -15,6 +15,7 @@ account=wheelpod
 archive=build/Wheelpod.xcarchive
 app="$archive/Products/Applications/Wheelpod.app"
 updates=build/updates
+dmg=build/Wheelpod.dmg
 sparkle=build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin
 
 fail() {
@@ -85,6 +86,10 @@ files=("$updates/appcast.xml")
 while IFS= read -r url; do
     files+=("$updates/${url##*/}")
 done < <(grep -oE "${downloads}[^\"]+" "$updates/appcast.xml")
+
+# はじめて入れる人のための dmg。名前に番号を入れないので、最新版への同じリンクがずっと使える
+scripts/make-dmg.sh "$app" "$dmg"
+files+=("$dmg")
 ls -lh "${files[@]}"
 
 if [[ "${1:-}" == --dry-run ]]; then

@@ -12,9 +12,23 @@ nonisolated extension Toolbox {
     static let ytdlpUpdates = URL.applicationSupportDirectory.appending(components: "Wheelpod", "yt-dlp")
     static let ytdlpFileName = "yt-dlp_macos"
 
+    /// アプリに同梱したツールのフォルダ。
+    static let bundled = Bundle.main.bundleURL.appending(path: "Contents/Resources/Tools")
+
     /// いま使うツール。
     static var current: Toolbox {
-        Toolbox(bundled: Bundle.main.bundleURL.appending(path: "Contents/Resources/Tools"), updates: ytdlpUpdates)
+        Toolbox(bundled: bundled, updates: ytdlpUpdates)
+    }
+
+    /// 同梱したツールから、「ダウンロードしたもの」の印を外す。
+    ///
+    /// ブラウザで落としたアプリは、中のファイルにも印が付く。アプリ本体は、ユーザーが開くのを認めれば動くが、
+    /// 中のツールは、印が残っていると macOS に止められる。
+    static func removeDownloadMarks(in folder: URL = bundled) {
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return }
+        for case let file as URL in files {
+            removexattr(file.path, "com.apple.quarantine", XATTR_NOFOLLOW)
+        }
     }
 
     /// yt-dlp は、アプリに同梱したものと更新したもののうち、新しい方を使う。どちらも、番号を名前にしたフォルダに入っている。

@@ -2,6 +2,20 @@
 
 Rockbox を入れた iPod（主に 5th Generation / Video）の音楽や動画を、Mac から管理するアプリです。いまは開発中です。
 
+## ダウンロード
+
+**[Wheelpod.dmg をダウンロード](https://github.com/narurea/wheelpod/releases/latest/download/Wheelpod.dmg)**（いつも最新版です）
+
+M1 以降（Apple Silicon）で、macOS 26 以降の Mac が必要です。
+
+1. ダウンロードした `Wheelpod.dmg` を開き、Wheelpod を「Applications」にドラッグします
+2. 「アプリケーション」フォルダの Wheelpod を開きます。はじめは警告が出るので、「完了」を押して閉じます（「ゴミ箱に入れる」は押さないでください）
+3. システム設定の「プライバシーとセキュリティ」を開き、下のほうにある Wheelpod の「このまま開く」を押します
+
+警告が出るのは、Apple の有料の審査（公証）を受けていないためです。2 と 3 が必要なのは、最初の1回だけです。新しい版には、Wheelpod の設定の画面から更新できます。
+
+## 仕様
+
 仕様は [docs/SPEC.md](docs/SPEC.md) にあります。
 
 リンクから取り込むのは、自分で権利を持っているか、ダウンロードが許可されている曲や動画だけにしてください。

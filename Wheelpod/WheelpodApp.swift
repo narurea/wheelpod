@@ -47,9 +47,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let fullScreenButtons = FullScreenButtons()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !isOnReadOnlyDisk else { return askToInstall() }
+        Toolbox.removeDownloadMarks()
         Toolbox.removeUnusedUpdates()
         nowPlaying = NowPlaying(player: app.player)
         app.autoOpen.apply()
+    }
+
+    /// ダウンロードした dmg の中などから、直接開いている。
+    private var isOnReadOnlyDisk: Bool {
+        (try? Bundle.main.bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+    }
+
+    /// 書き込めない場所では、曲の取り込みもアプリの更新もできない。
+    private func askToInstall() {
+        let alert = NSAlert()
+        alert.messageText = "Wheelpod を「アプリケーション」フォルダに入れてください"
+        alert.informativeText = "いまの場所からは使えません。Finder で「アプリケーション」フォルダにドラッグして、そこから開いてください。"
+        alert.addButton(withTitle: "終了")
+        alert.runModal()
+        NSApp.terminate(nil)
     }
 
     /// コピーやダウンロードの途中で終了しようとしたら、確認する。

@@ -81,6 +81,25 @@ nonisolated struct ToolTests {
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
+    @Test func ダウンロードしたものの印を外す() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inner = folder.appending(components: "yt-dlp", "_internal")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        let files = [folder.appending(component: "ffmpeg"), inner.appending(component: ".hidden")]
+        let mark = "com.apple.quarantine"
+        for file in files {
+            try Data("a".utf8).write(to: file)
+            let value = "0083;00000000;Safari;"
+            #expect(setxattr(file.path, mark, value, value.utf8.count, 0, 0) == 0)
+        }
+        #expect(files.allSatisfy { getxattr($0.path, mark, nil, 0, 0, 0) > 0 })
+
+        Toolbox.removeDownloadMarks(in: folder)
+
+        #expect(files.allSatisfy { getxattr($0.path, mark, nil, 0, 0, 0) == -1 })
+    }
+
     @Test(arguments: [
         ("2026.12.12", "2026.12.30", true),
         ("2026.09.30", "2026.12.12", true),
